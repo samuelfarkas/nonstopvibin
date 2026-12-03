@@ -239,18 +239,27 @@ export function nativeAgent(owner: string | undefined): Agent | undefined {
 // What a Claude Agent account's models are called in the core and to agents
 // (CLAUDE_AGENT_PREFIX in crates/domain/src/endpoint.rs).
 const claudeAgentPrefix = "agent/";
-/** Of a Claude model a profile serves both through Claude Agent (`agent/<model>`)
-    and another Claude subscription (the plain id), only `route`'s id; a model served
-    one way stays (`by_route` in crates/agents/src/catalog.rs). */
-export function byRoute<T extends { id: string }>(
+/** A route chooses where Claude models come from: Claude Agent's `agent/<model>`
+    ids, or the plain Claude ids of Claude sign-ins and unprefixed Anthropic API keys.
+    While its source serves any, the other source's Claude models are left out;
+    otherwise every model stays (`by_route` in crates/agents/src/catalog.rs). */
+export function byRoute<T extends { id: string; owned_by?: string }>(
   models: T[],
   route: ClaudeRoute,
 ): T[] {
-  const ids = new Set(models.map(({ id }) => id));
-  return models.filter(({ id }) =>
-    id.startsWith(claudeAgentPrefix)
-      ? route === "agent" || !ids.has(id.slice(claudeAgentPrefix.length))
-      : route === "proxy" || !ids.has(claudeAgentPrefix + id),
+  const agent = ({ id }: T) => id.startsWith(claudeAgentPrefix);
+  const plain = ({ id, owned_by }: T) =>
+    !id.includes("/") && nativeAgent(owned_by) === "claude";
+  const [chosen, other] = route === "agent" ? [agent, plain] : [plain, agent];
+  return models.some(chosen) ? models.filter((model) => !other(model)) : models;
+}
+/** Whether the route choice changes anything: Claude models come from both sources. */
+export function servedBothWays<T extends { id: string; owned_by?: string }>(
+  models: T[],
+): boolean {
+  return (
+    byRoute(models, "agent").length !== models.length &&
+    byRoute(models, "proxy").length !== models.length
   );
 }
 // Claude Code and Codex default to their own vendor's models; other

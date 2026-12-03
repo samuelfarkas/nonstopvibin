@@ -117,12 +117,21 @@ impl CoreConfiguration {
                 .as_ref()
                 .and_then(|preset| preset.upstream)
                 .map_or_else(BTreeMap::new, upstream_headers);
+            // `agent/<model>` reaches Claude Agent alone. Claude Agent's entry takes no prefix,
+            // which would register the plain id too, and any other account saved with that
+            // prefix or a model under it before it was reserved keeps only its plain ids.
+            let prefix = if engine.is_some() || account.prefix == CLAUDE_AGENT_PREFIX {
+                ""
+            } else {
+                account.prefix.as_str()
+            };
             let mut key: Option<ApiKey> = None;
             for &protocol in Protocol::ALL {
                 let models: Vec<ModelEntry> = account
                     .models
                     .iter()
                     .filter(|model| model.protocol == protocol)
+                    .filter(|model| engine.is_some() || !claude_agent_id(&model.id))
                     .map(|model| ModelEntry {
                         name: model.id.clone(),
                         // Under its alias alone, so a plain Claude id never reaches Claude Agent.
@@ -143,14 +152,14 @@ impl CoreConfiguration {
                 match protocol {
                     Protocol::Openai => {
                         let identity: String =
-                            serde_json::to_string(&(&account.base_url, &account.prefix, &models))?;
+                            serde_json::to_string(&(&account.base_url, prefix, &models))?;
                         let name = account.provider.compatible(&identity);
                         if let Some(existing) = compatible.iter_mut().find(|p| p.name == name) {
                             existing.api_keys.push(key);
                         } else {
                             compatible.push(CompatibleEntry {
                                 name,
-                                prefix: account.prefix.clone(),
+                                prefix: prefix.to_owned(),
                                 base_url: account.base_url.clone(),
                                 headers: headers.clone(),
                                 api_keys: vec![key],
@@ -160,12 +169,7 @@ impl CoreConfiguration {
                     }
                     Protocol::Anthropic => claude.push(KeyEntry {
                         api_key: key,
-                        // A prefix would register the plain id too; the alias carries it.
-                        prefix: if engine.is_some() {
-                            String::new()
-                        } else {
-                            account.prefix.clone()
-                        },
+                        prefix: prefix.to_owned(),
                         base_url: engine
                             .clone()
                             .unwrap_or_else(|| without_v1(&account.base_url).to_owned()),
@@ -175,7 +179,7 @@ impl CoreConfiguration {
                     }),
                     Protocol::Responses => responses.push(KeyEntry {
                         api_key: key,
-                        prefix: account.prefix.clone(),
+                        prefix: prefix.to_owned(),
                         base_url: account.base_url.clone(),
                         headers: headers.clone(),
                         models,
@@ -284,6 +288,12 @@ impl CoreConfiguration {
     pub fn to_yaml(&self) -> String {
         to_yaml(&self.to_json())
     }
+}
+
+/// Whether `id` names a model under Claude Agent's `agent/` prefix.
+fn claude_agent_id(id: &str) -> bool {
+    id.strip_prefix(CLAUDE_AGENT_PREFIX)
+        .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// The Anthropic base URL without a trailing `/v1` or `/v1/`: the core appends it.

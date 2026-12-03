@@ -1,6 +1,5 @@
 //! The curated catalog an agent is offered at connection and when it lists models.
 
-use std::collections::HashSet;
 use std::future::Future;
 
 use nsv_domain::endpoint::CLAUDE_AGENT_PREFIX;
@@ -14,29 +13,36 @@ use crate::json;
 
 const NO_MODELS: &str = "This profile has no available models.";
 
-/// The models an agent on `route` is offered: of a Claude model its profile serves both through
-/// Claude Agent (`agent/<model>`) and another Claude subscription (the plain id), only the
-/// route's id. A model served one way stays, so with one kind of Claude subscription every
-/// agent gets it.
+/// The models an agent on `route` is offered. A route chooses where Claude models come from:
+/// Claude Agent's `agent/<model>` ids, or the plain Claude ids of the profile's Claude
+/// sign-ins and unprefixed Anthropic API keys. While its source serves any, the other
+/// source's Claude models are left out; without them every Claude model stays, so with one
+/// source every agent gets it. Prefixed API-key ids and other vendors' models always stay.
 #[must_use]
 pub fn by_route(models: Vec<Model>, route: ClaudeRoute) -> Vec<Model> {
-    let ids: HashSet<String> = models.iter().map(|model| model.id.clone()).collect();
-    models
-        .into_iter()
-        .filter(|model| {
-            match model
-                .id
-                .strip_prefix(CLAUDE_AGENT_PREFIX)
-                .and_then(|rest| rest.strip_prefix('/'))
-            {
-                Some(plain) => route == ClaudeRoute::Agent || !ids.contains(plain),
-                None => {
-                    route == ClaudeRoute::Proxy
-                        || !ids.contains(&format!("{CLAUDE_AGENT_PREFIX}/{}", model.id))
-                }
-            }
-        })
-        .collect()
+    fn agent(model: &Model) -> bool {
+        claude_agent_id(&model.id)
+    }
+    fn plain(model: &Model) -> bool {
+        !model.id.contains('/')
+            && registry().native_agent(model.owned_by.as_deref()) == Some(Agent::Claude)
+    }
+    type Source = fn(&Model) -> bool;
+    let (chosen, other): (Source, Source) = match route {
+        ClaudeRoute::Agent => (agent, plain),
+        ClaudeRoute::Proxy => (plain, agent),
+    };
+    if !models.iter().any(chosen) {
+        return models;
+    }
+    models.into_iter().filter(|model| !other(model)).collect()
+}
+
+/// Whether `id` names a model under Claude Agent's `agent/` prefix.
+#[must_use]
+pub fn claude_agent_id(id: &str) -> bool {
+    id.strip_prefix(CLAUDE_AGENT_PREFIX)
+        .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// The curated-catalog flow: the models an agent is offered from its profile's `models`, by
@@ -284,11 +290,11 @@ fn pi_model(model: &CatalogModel) -> Result<Value, AgentError> {
 mod tests {
     use super::*;
 
-    fn models(ids: &[&str]) -> Vec<Model> {
+    fn models(ids: &[(&str, &str)]) -> Vec<Model> {
         ids.iter()
-            .map(|id| Model {
+            .map(|(id, owner)| Model {
                 id: (*id).to_owned(),
-                owned_by: Some("anthropic".to_owned()),
+                owned_by: Some((*owner).to_owned()),
             })
             .collect()
     }
@@ -298,33 +304,44 @@ mod tests {
     }
 
     #[test]
-    fn each_claude_model_goes_one_way_and_falls_back_to_the_other() {
-        // Opus both ways, Haiku only through Claude Agent, Sonnet only through a sign-in, and
-        // an Anthropic API key's prefixed Opus.
+    fn a_route_takes_every_claude_model_from_its_source_while_it_has_any() {
+        // Claude Agent serves Opus and Haiku, the sign-in Opus and Sonnet; an Anthropic API
+        // key has its own prefix, and Codex its model.
         let profile = models(&[
-            "agent/claude-opus-5-5",
-            "claude-opus-5-5",
-            "agent/claude-haiku-5-5",
-            "claude-sonnet-5-5",
-            "anthropic/claude-opus-5-5",
+            ("agent/claude-opus-5-5", "anthropic"),
+            ("agent/claude-haiku-5-5", "anthropic"),
+            ("claude-opus-5-5", "anthropic"),
+            ("claude-sonnet-5-5", "anthropic"),
+            ("anthropic/claude-opus-5-5", "anthropic"),
+            ("gpt-5", "openai"),
         ]);
         assert_eq!(
             ids(by_route(profile.clone(), ClaudeRoute::Agent)),
             [
                 "agent/claude-opus-5-5",
                 "agent/claude-haiku-5-5",
-                "claude-sonnet-5-5",
                 "anthropic/claude-opus-5-5",
+                "gpt-5",
             ]
         );
         assert_eq!(
-            ids(by_route(profile, ClaudeRoute::Proxy)),
+            ids(by_route(profile.clone(), ClaudeRoute::Proxy)),
             [
                 "claude-opus-5-5",
-                "agent/claude-haiku-5-5",
                 "claude-sonnet-5-5",
                 "anthropic/claude-opus-5-5",
+                "gpt-5",
             ]
+        );
+        // With one source, every agent gets it.
+        let agent_only: Vec<Model> = profile
+            .iter()
+            .filter(|model| !model.id.starts_with("claude-"))
+            .cloned()
+            .collect();
+        assert_eq!(
+            ids(by_route(agent_only.clone(), ClaudeRoute::Proxy)),
+            ids(agent_only)
         );
     }
 }

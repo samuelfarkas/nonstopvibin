@@ -37,6 +37,26 @@ use crate::quota::Quotas;
 use crate::source::PoolSource;
 use crate::task::detached;
 
+/// Whether the core would list a credential's models under `agent/`, which belongs to Claude
+/// Agent: its `prefix` (trimmed of spaces and slashes, as the core reads it) or a model alias
+/// under one of the keys the core reads them from.
+fn claims_claude_agent_ids(credential: &Map<String, Value>) -> bool {
+    let prefix = text(credential.get("prefix"))
+        .is_some_and(|prefix| prefix.trim().trim_matches('/') == CLAUDE_AGENT_PREFIX);
+    let alias = ["model_aliases", "model-aliases", "models"]
+        .iter()
+        .filter_map(|key| credential.get(*key)?.as_array())
+        .flatten()
+        .filter_map(|item| text(item.get("alias")))
+        .any(|alias| {
+            alias
+                .trim()
+                .strip_prefix(CLAUDE_AGENT_PREFIX)
+                .is_some_and(|rest| rest.starts_with('/'))
+        });
+    prefix || alias
+}
+
 /// A non-empty token field of a credential.
 fn token_of<'a>(credential: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     text(credential.get(key)).filter(|token| !token.is_empty())
@@ -206,6 +226,12 @@ impl Credentials {
         if !entry.is_some_and(|entry| entry.credential_file) || (access.is_none() && !token) {
             return Err(AppError::new(
                 "Choose a CLIProxyAPI OAuth JSON file. It must contain a supported type and token.",
+                400,
+            ));
+        }
+        if claims_claude_agent_ids(&raw) {
+            return Err(AppError::new(
+                "This credential lists models under agent/, which are Claude Agent's. Remove its prefix or model aliases, then import it again.",
                 400,
             ));
         }

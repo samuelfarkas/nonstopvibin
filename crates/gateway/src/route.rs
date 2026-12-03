@@ -14,7 +14,10 @@ use std::sync::Arc;
 
 use hyper::header::{AUTHORIZATION, HeaderMap, HeaderName};
 use hyper::{Method, StatusCode, Uri};
-use nsv_domain::endpoint::{CATALOG_HEADER, CATALOG_QUERY, CATALOG_ROUTE, PROFILE_ROUTES};
+use nsv_domain::endpoint::{
+    CATALOG_HEADER, CATALOG_OPTIONS_HEADER, CATALOG_OTHERS, CATALOG_QUERY, CATALOG_ROUTE,
+    PROFILE_ROUTES,
+};
 use nsv_domain::registry::{Agent, AgentCatalog, ClaudeRoute};
 use nsv_domain::secret::KeyDigest;
 
@@ -22,6 +25,7 @@ use crate::{ProfileAuth, Refusal};
 
 const API_KEY: HeaderName = HeaderName::from_static("x-api-key");
 pub(crate) const AGENT_HEADER: HeaderName = HeaderName::from_static(CATALOG_HEADER);
+pub(crate) const OPTIONS_HEADER: HeaderName = HeaderName::from_static(CATALOG_OPTIONS_HEADER);
 
 /// The `permitted` expression of `gateway.ts`, split into exact paths and subtrees.
 const EXACT: [&str; 14] = [
@@ -48,9 +52,17 @@ pub(crate) struct Route {
     pub(crate) auth: Arc<ProfileAuth>,
     /// What the core receives: the path without `/p/<slug>`, and the query unchanged.
     pub(crate) target: Uri,
-    /// Set for `GET /v1/models` from an agent asking for its curated catalog, with the Claude
-    /// route it asks for.
-    pub(crate) catalog: Option<(Agent, ClaudeRoute)>,
+    /// Set for `GET /v1/models` from an agent asking for its curated catalog.
+    pub(crate) catalog: Option<CatalogRequest>,
+}
+
+/// A curated-catalog request: the agent, its Claude route, and whether it is offered other
+/// providers' models too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CatalogRequest {
+    pub(crate) agent: Agent,
+    pub(crate) route: ClaudeRoute,
+    pub(crate) others: bool,
 }
 
 /// Routes a request head, in the TypeScript order: credentials (401), profile prefix (403),
@@ -98,11 +110,12 @@ where
         None => path.to_owned(),
     };
     let target = Uri::try_from(target).map_err(|_| unsupported())?;
-    let catalog = match curated(headers, query, catalogs) {
-        Some(agent) if method == Method::GET && path == "/v1/models" => {
-            Some((agent, claude_route(query, agent)?))
-        }
-        _ => None,
+    let catalog = if method == Method::GET && path == "/v1/models" {
+        curated(headers, query, catalogs)
+            .map(|(agent, options)| catalog_request(agent, options.as_deref()))
+            .transpose()?
+    } else {
+        None
     };
     Ok(Route {
         auth,
@@ -218,33 +231,42 @@ fn hex(byte: u8) -> Option<u8> {
     }
 }
 
-/// The Claude route a catalog request names (`claude=agent|proxy`), else the agent's default.
+/// A catalog request's options (`others`, `claude=agent|proxy`), from the query of an agent
+/// that asks by query and the options header of one that asks by header. Without a route, the
+/// agent's default.
 ///
 /// # Errors
-/// 400 for a route this build does not know.
-fn claude_route(query: Option<&str>, agent: Agent) -> Result<ClaudeRoute, Refusal> {
-    let named = query.and_then(|query| {
-        pairs(query)
-            .find(|&(name, _)| decodes_to(name, CATALOG_ROUTE))
-            .map(|(_, value)| value)
-    });
-    match named {
-        None => Ok(ClaudeRoute::default_for(agent)),
-        Some(value) => ClaudeRoute::ALL
+/// 400 for options that are not UTF-8 or a route this build does not know.
+fn catalog_request(agent: Agent, options: Option<&[u8]>) -> Result<CatalogRequest, Refusal> {
+    let invalid = || Refusal::new(StatusCode::BAD_REQUEST, "Unknown catalog options.");
+    let options = options
+        .map(std::str::from_utf8)
+        .transpose()
+        .map_err(|_| invalid())?
+        .unwrap_or_default();
+    let route = match pairs(options).find(|&(name, _)| decodes_to(name, CATALOG_ROUTE)) {
+        None => ClaudeRoute::default_for(agent),
+        Some((_, value)) => ClaudeRoute::ALL
             .iter()
             .copied()
             .find(|route| decodes_to(value, route.as_str()))
-            .ok_or_else(|| Refusal::new(StatusCode::BAD_REQUEST, "Unknown Claude route.")),
-    }
+            .ok_or_else(invalid)?,
+    };
+    Ok(CatalogRequest {
+        agent,
+        route,
+        others: pairs(options).any(|(name, _)| decodes_to(name, CATALOG_OTHERS)),
+    })
 }
 
-/// The agent asking for its curated catalog: the header first, then the first `nonstopvibin`
-/// query parameter, each only for an agent whose registry entry names that mechanism.
-fn curated(
-    headers: &HeaderMap,
-    query: Option<&str>,
+/// The agent asking for its curated catalog, with where its options are: the header first,
+/// then the first `nonstopvibin` query parameter, each only for an agent whose registry entry
+/// names that mechanism.
+fn curated<'a>(
+    headers: &'a HeaderMap,
+    query: Option<&'a str>,
     catalogs: &[(Agent, AgentCatalog)],
-) -> Option<Agent> {
+) -> Option<(Agent, Option<Cow<'a, [u8]>>)> {
     let agent = |mechanism: AgentCatalog, matches: &dyn Fn(&str) -> bool| {
         catalogs
             .iter()
@@ -253,9 +275,12 @@ fn curated(
     };
     joined(headers, &AGENT_HEADER)
         .and_then(|value| agent(AgentCatalog::Header, &|id| id.as_bytes() == &*value))
+        .map(|agent| (agent, joined(headers, &OPTIONS_HEADER)))
         .or_else(|| {
-            let (_, value) = pairs(query?).find(|&(name, _)| decodes_to(name, CATALOG_QUERY))?;
-            agent(AgentCatalog::Query, &|id| decodes_to(value, id))
+            let query = query?;
+            let (_, value) = pairs(query).find(|&(name, _)| decodes_to(name, CATALOG_QUERY))?;
+            let agent = agent(AgentCatalog::Query, &|id| decodes_to(value, id))?;
+            Some((agent, Some(Cow::Borrowed(query.as_bytes()))))
         })
 }
 
@@ -368,37 +393,71 @@ mod tests {
             &[("authorization", &auth), ("x-nonstopvibin-agent", b"codex")],
         )
         .unwrap();
-        assert_eq!(route.catalog, Some((Agent::Codex, ClaudeRoute::Agent)));
+        assert_eq!(
+            route.catalog.map(|catalog| catalog.agent),
+            Some(Agent::Codex)
+        );
         // pi is a query agent, so its header falls through to the query.
         let route = routed(
             "/v1/models?nonstopvibin=%70i",
             &[("authorization", &auth), ("x-nonstopvibin-agent", b"pi")],
         )
         .unwrap();
-        assert_eq!(route.catalog, Some((Agent::Pi, ClaudeRoute::Agent)));
+        assert_eq!(route.catalog.map(|catalog| catalog.agent), Some(Agent::Pi));
     }
 
     #[test]
-    fn a_catalog_request_names_its_claude_route_or_gets_the_agents_default() {
+    fn a_catalog_request_names_its_options_or_gets_the_agents_default() {
         let auth = bearer(WORK_KEY);
-        let catalog =
-            |target: &str| routed(target, &[("authorization", &auth)]).map(|route| route.catalog);
+        let catalog = |target: &str, extra: &[(&str, &[u8])]| {
+            let mut headers = vec![("authorization", &auth[..])];
+            headers.extend_from_slice(extra);
+            routed(target, &headers).map(|route| route.catalog)
+        };
+        let request = |agent, route, others| {
+            Some(CatalogRequest {
+                agent,
+                route,
+                others,
+            })
+        };
         assert_eq!(
-            catalog("/v1/models?nonstopvibin=pi&claude=proxy").unwrap(),
-            Some((Agent::Pi, ClaudeRoute::Proxy))
+            catalog("/v1/models?nonstopvibin=pi&claude=proxy", &[]).unwrap(),
+            request(Agent::Pi, ClaudeRoute::Proxy, false)
         );
         assert_eq!(
-            catalog("/v1/models?claude=agent&nonstopvibin=pi").unwrap(),
-            Some((Agent::Pi, ClaudeRoute::Agent))
+            catalog("/v1/models?nonstopvibin=pi", &[]).unwrap(),
+            request(Agent::Pi, ClaudeRoute::Agent, false)
+        );
+        // Codex asks by header: its options come in their own header.
+        let codex: (&str, &[u8]) = ("x-nonstopvibin-agent", b"codex");
+        assert_eq!(
+            catalog(
+                "/v1/models",
+                &[codex, ("x-nonstopvibin-catalog", b"others&claude=proxy")]
+            )
+            .unwrap(),
+            request(Agent::Codex, ClaudeRoute::Proxy, true)
         );
         assert_eq!(
-            catalog("/v1/models?nonstopvibin=pi").unwrap(),
-            Some((Agent::Pi, ClaudeRoute::Agent))
+            catalog("/v1/models", &[codex]).unwrap(),
+            request(Agent::Codex, ClaudeRoute::Agent, false)
         );
-        let refused = catalog("/v1/models?nonstopvibin=pi&claude=cloak").unwrap_err();
-        assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
-        // Only a catalog request reads it.
-        assert_eq!(catalog("/v1/models?claude=cloak").unwrap(), None);
+        for refused in [
+            catalog("/v1/models?nonstopvibin=pi&claude=cloak", &[]),
+            catalog(
+                "/v1/models",
+                &[codex, ("x-nonstopvibin-catalog", b"claude=cloak")],
+            ),
+        ] {
+            assert_eq!(refused.unwrap_err().status(), StatusCode::BAD_REQUEST);
+        }
+        // Only a catalog request reads them.
+        assert_eq!(catalog("/v1/models?claude=cloak", &[]).unwrap(), None);
+        assert_eq!(
+            catalog("/v1/responses?nonstopvibin=pi&claude=cloak", &[]).unwrap(),
+            None
+        );
     }
 
     /// A query parameter name spelling `key` or `api_key` in a random mix of raw and

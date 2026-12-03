@@ -122,7 +122,8 @@ pub trait Host: Send + Sync + 'static {
     fn wake(&self, profile: &ProfileId)
     -> impl Future<Output = Result<SocketAddr, Refusal>> + Send;
 
-    /// The curated catalog for `agent` on `route` from this profile's running core.
+    /// The curated catalog for `agent` on `route` from this profile's running core, with other
+    /// providers' models when `others`.
     ///
     /// # Errors
     /// The refusal the agent gets, such as a pi profile with no priced model.
@@ -131,6 +132,7 @@ pub trait Host: Send + Sync + 'static {
         profile: &ProfileId,
         agent: Agent,
         route: ClaudeRoute,
+        others: bool,
     ) -> impl Future<Output = Result<Catalog, Refusal>> + Send;
 
     /// A profile's in-flight count changed. Called on every change, never under a lock.
@@ -279,8 +281,8 @@ impl<H: Host> Gateway<H> {
             .route(&parts.method, &parts.uri, &parts.headers)
             .await?;
         let lease = self.lease(route.auth).await?;
-        if let Some((agent, claude)) = route.catalog {
-            return self.catalog(&lease, agent, claude).await;
+        if let Some(request) = route.catalog {
+            return self.catalog(&lease, request).await;
         }
         let (mut sender, connection) = handshake(lease.core).await?;
         tokio::spawn(connection);
@@ -405,13 +407,12 @@ impl<H: Host> Gateway<H> {
     async fn catalog(
         &self,
         lease: &Lease,
-        agent: Agent,
-        route: ClaudeRoute,
+        request: route::CatalogRequest,
     ) -> Result<Response<Body>, Refusal> {
         let catalog = self
             .inner
             .host
-            .catalog(&lease.auth.id, agent, route)
+            .catalog(&lease.auth.id, request.agent, request.route, request.others)
             .await?;
         let (body, labelled) = match catalog {
             Catalog::List(body) => (body, false),

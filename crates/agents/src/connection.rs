@@ -23,8 +23,6 @@ pub(crate) use provider_prefix;
 /// Starts every provider name a connected agent lists; pi's controls recognise ours by it.
 pub(crate) const PROVIDER_PREFIX: &str = provider_prefix!();
 
-/// The provider a connected agent lists for a profile.
-#[must_use]
 /// The query of `agent`'s curated-catalog request, naming the connection's Claude route when it
 /// chose one; without it the gateway uses the agent's default.
 pub(crate) fn catalog_query(agent: Agent, route: Option<ClaudeRoute>) -> String {
@@ -35,6 +33,8 @@ pub(crate) fn catalog_query(agent: Agent, route: Option<ClaudeRoute>) -> String 
     }
 }
 
+/// The provider a connected agent lists for a profile.
+#[must_use]
 pub(crate) fn native_provider(profile: &Profile) -> String {
     format!("{PROVIDER_PREFIX}{}", profile.slug)
 }
@@ -51,6 +51,8 @@ pub(crate) fn text(path: &Path) -> Cow<'_, str> {
 pub(crate) struct Context<'a> {
     pub profile: &'a Profile,
     pub input: &'a AgentSetupInput,
+    /// The model IDs the connection offers.
+    pub models: &'a [String],
     pub port: u16,
     pub helper: &'a Path,
     /// The credential socket, for `OpenCode`'s plugin, which asks it directly.

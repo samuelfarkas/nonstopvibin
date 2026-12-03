@@ -5,7 +5,12 @@ import type { ClaudeRoute } from "../shared/generated/domain/ClaudeRoute.ts";
 import { agents, type Agent } from "../shared/agents.ts";
 import { api, desktop } from "./api.ts";
 import { messageOf, useAction } from "./action.ts";
-import { byRoute, modelsFor, nativeAgent } from "../shared/providers.ts";
+import {
+  byRoute,
+  modelsFor,
+  nativeAgent,
+  servedBothWays,
+} from "../shared/providers.ts";
 import { CopyButton, Select, useKeepDraft } from "./controls.tsx";
 
 export function QuickSetup({
@@ -39,12 +44,12 @@ export function QuickSetup({
       .then((result) => {
         if (cancelled) return;
         setSetup(result);
+        setClaudeRoute(result?.claudeRoute ?? defaultRoute);
         if (result) {
           setProjects(result.projects ?? []);
           setProjectDirectory(result.projectDirectory ?? "");
           // Connections made before the choice existed offered everything.
           setOtherProviders(result.otherProviders ?? true);
-          setClaudeRoute(result.claudeRoute ?? defaultRoute);
         }
       })
       .catch((error: Error) => {
@@ -61,15 +66,10 @@ export function QuickSetup({
   const otherCount =
     byRoute(models, claudeRoute).length -
     modelsFor(agent, models, false, claudeRoute).length;
-  // The route matters only with both kinds of Claude subscription, and to an agent
-  // that is offered Claude models.
+  // The route matters only when Claude models come from both sources, and to an
+  // agent that is offered Claude models.
   const choosesRoute =
-    profile.accounts.some(
-      (account) => account.provider === "claude-agent" && !account.disabled,
-    ) &&
-    profile.accounts.some(
-      (account) => account.provider === "claude" && account.kind === "oauth",
-    ) &&
+    servedBothWays(models) &&
     offered.some((model) => nativeAgent(model.owned_by) === "claude");
   const savedRoute = setup?.claudeRoute ?? defaultRoute;
   // An agent without a live catalog keeps the list written at connection,
@@ -95,7 +95,9 @@ export function QuickSetup({
   // pi and OpenCode need models.dev limits and prices; the rest are left out.
   const leftOut =
     setup && !chooses
-      ? models.filter((model) => !setup.models.includes(model.id))
+      ? byRoute(models, claudeRoute).filter(
+          (model) => !setup.models.includes(model.id),
+        )
       : [];
   async function changeSetup(remove = false) {
     await run(async () => {
@@ -118,6 +120,7 @@ export function QuickSetup({
           setProjectDirectory("");
         }
         setSetup(null);
+        setClaudeRoute(defaultRoute);
         setDisconnected(true);
       } else {
         const result = await api("POST /profiles/:profileId/agent-setup", {
@@ -126,7 +129,10 @@ export function QuickSetup({
             agent,
             ...(project && { projectDirectory }),
             ...(chooses && { otherProviders }),
-            ...(choosesRoute && { claudeRoute }),
+            // A saved choice survives while the other source is away.
+            ...((choosesRoute || setup?.claudeRoute) && {
+              claudeRoute: choosesRoute ? claudeRoute : setup?.claudeRoute,
+            }),
           },
         });
         setSetup(result);
@@ -179,6 +185,7 @@ export function QuickSetup({
                     disabled={loading || busy}
                     onClick={() => {
                       setSelectedProject({ path: "" });
+                      setClaudeRoute(defaultRoute);
                       setSetup(null);
                       setProjectDirectory("");
                       setError("");

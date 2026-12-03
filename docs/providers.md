@@ -53,21 +53,24 @@ interrupts its turn. How it works is in
 [the decision record](decisions/claude-agent.md).
 
 **Choosing the route per agent.** A profile can hold a Claude Agent subscription and
-Claude sign-ins together. Claude Agent's models are then called `agent/<model>`, and the
-plain model ids stay the sign-ins'. Each connected agent picks which way its Claude models
-go, under **Connect agents → Claude models go through**:
+Claude sign-ins together. Claude Agent's models are called `agent/<model>`, and the plain
+Claude model ids stay the sign-ins' and those of Anthropic API keys without a prefix. No
+other account or imported credential may use the `agent` prefix or `agent/` model ids.
+Each connected agent picks where its Claude models come from, under **Connect agents →
+Claude models go through**:
 
 - **Claude sign-in:** the default for Claude Code, which reaches the proxy as itself, so
   nothing imitates it.
 - **Claude Agent:** the default for pi, Codex and OpenCode, for which the proxy would
   imitate Claude Code.
 
-With one kind of Claude subscription, every agent uses it and the choice is not shown. A
-model only one route serves stays on that route. Requests never switch routes on their
-own: a limit reached on one is not covered by the other, and adding or removing a sign-in
-does not move an agent's Claude Agent models. Claude Code on Claude Agent also gets its
-default and background models (`ANTHROPIC_DEFAULT_*_MODEL`) pointed at `agent/` ids when
-launched with the command the app shows.
+While the chosen source serves any Claude model, the agent is offered none of the other
+source's; Anthropic API keys with their own prefix and other vendors' models stay. With one
+source, every agent uses it and the choice is not shown. Requests never switch routes on
+their own: a limit reached on one is not covered by the other. Claude Code on Claude Agent
+gets its default and background models (`ANTHROPIC_DEFAULT_*_MODEL`) pointed at `agent/`
+ids in the project's settings. pi and OpenCode reread their catalog at start; Codex asks
+for its curated list with the route in an `x-nonstopvibin-catalog` header.
 
 OpenCode 2 has a Claude Agent provider of its own (`claude-agent`, entrypoint
 `opencode`, your `~/.claude` login). It shares nothing with this app's per-profile Claude

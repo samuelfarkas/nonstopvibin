@@ -56,8 +56,13 @@ pub fn profile_endpoint(port: u16, slug: &str) -> String {
 /// `catalogRequest.query`: how generated pi and `OpenCode` code asks `GET /v1/models` for its
 /// curated catalog.
 pub const CATALOG_QUERY: &str = "nonstopvibin";
-/// The query parameter of a curated-catalog request that names the agent's Claude route.
+/// The catalog option that names the agent's Claude route (`claude=agent|proxy`).
 pub const CATALOG_ROUTE: &str = "claude";
+/// The catalog option that offers other providers' models too.
+pub const CATALOG_OTHERS: &str = "others";
+/// Where an agent that asks for its catalog by header puts the options (a query string); one
+/// that asks by query puts them in that query.
+pub const CATALOG_OPTIONS_HEADER: &str = "x-nonstopvibin-catalog";
 /// What a Claude Agent account's models are called in its core and to agents: `agent/<model>`
 /// reaches only Claude Agent, and a plain Claude model id only the other Claude subscriptions.
 pub const CLAUDE_AGENT_PREFIX: &str = "agent";

@@ -435,12 +435,14 @@ impl Inner {
         &'a self,
         profile: &'a Profile,
         input: &'a AgentSetupInput,
+        models: &'a [String],
         helper: &'a Path,
         port: u16,
     ) -> Context<'a> {
         Context {
             profile,
             input,
+            models,
             port,
             helper,
             socket: &self.socket_path,
@@ -642,8 +644,13 @@ impl Inner {
             return Err(refused("Installed connection fields were removed."));
         }
         let helper = helper_path(&folder, manifest.input.agent, port);
-        let content =
-            (definition.configure)(&self.context(profile, &manifest.input, &helper, port));
+        let content = (definition.configure)(&self.context(
+            profile,
+            &manifest.input,
+            &manifest.models,
+            &helper,
+            port,
+        ));
         let helper_content = definition
             .helper
             .then(|| credential_helper(profile, &self.socket_path, port));
@@ -712,7 +719,8 @@ impl Inner {
         let helper_content = definition
             .helper
             .then(|| credential_helper(profile, &self.socket_path, port));
-        let content = (definition.configure)(&self.context(profile, &input, &helper, port));
+        let content =
+            (definition.configure)(&self.context(profile, &input, &models, &helper, port));
         let mut manifest = Manifest {
             version: definition.version,
             input,

@@ -33,6 +33,47 @@ fn object(value: &Value) -> Map<String, Value> {
 }
 
 #[tokio::test]
+async fn only_claude_agent_gets_models_under_agent() {
+    let world = World::new("changes-agent-ids").await;
+    let profile = world.profile("Agent ids").await;
+    let mut input = api_input("agent-key");
+    input.models[0].id = "agent/claude-opus-5-5".to_owned();
+    let refused = world
+        .cores
+        .add_api_account(&profile, input)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (refused.message.as_str(), refused.status),
+        (
+            "Set a model prefix: model IDs starting with agent/ are Claude Agent's.",
+            400
+        )
+    );
+    let credential = |extra: Value| {
+        let mut raw = json!({
+            "type": "codex", "access_token": "synthetic-access", "refresh_token": "synthetic-refresh",
+        });
+        raw.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        object(&raw)
+    };
+    for extra in [
+        json!({ "prefix": " /agent/ " }),
+        json!({ "model_aliases": [{ "name": "gpt-5", "alias": "agent/gpt-5" }] }),
+    ] {
+        let refused = world
+            .cores
+            .import(&profile, credential(extra.clone()))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.status, 400, "{extra}");
+    }
+    assert_eq!(world.cores.accounts(&profile).await.unwrap(), []);
+}
+
+#[tokio::test]
 async fn an_api_subscription_can_join_several_profiles_but_only_once_each() {
     let world = World::new("changes-api").await;
     let (company, personal) = (

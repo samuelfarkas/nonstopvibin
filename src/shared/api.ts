@@ -134,7 +134,7 @@ interface RouteTypes {
   };
   /** Whether the user's own Claude Code is installed and signed in for this profile. */
   "GET /profiles/:profileId/claude-agent": { response: ClaudeAgentStatus };
-  /** Adds the profile's Claude Agent subscription; 409 beside Claude sign-ins or another one. */
+  /** Adds the profile's Claude Agent subscription; 409 beside another one. */
   "POST /profiles/:profileId/claude-agent": { response: AppState };
   /** A second desktop launch; only the desktop app serves it. */
   "POST /desktop/show": { response: Ok };

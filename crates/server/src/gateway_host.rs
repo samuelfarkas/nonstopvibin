@@ -76,9 +76,10 @@ impl GatewayHost {
         profile: &ProfileId,
         agent: Agent,
         route: ClaudeRoute,
+        others: bool,
     ) -> Result<Catalog, AppError> {
         let models = self.cores.models(profile).await?;
-        let offered = curated(agent, models, false, route, |models| async move {
+        let offered = curated(agent, models, others, route, |models| async move {
             Ok(self.models.of(profile, &models).await?)
         })
         .await?;
@@ -121,8 +122,9 @@ impl Host for GatewayHost {
         profile: &ProfileId,
         agent: Agent,
         route: ClaudeRoute,
+        others: bool,
     ) -> Result<Catalog, Refusal> {
-        self.curated(profile, agent, route)
+        self.curated(profile, agent, route, others)
             .await
             .map_err(|error| failure::refusal(error, &self.shared.errors))
     }

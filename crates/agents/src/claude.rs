@@ -24,7 +24,14 @@ pub(crate) const DEFINITION: Definition = Definition {
     project_root: Some(claude_project),
     file: |_, _| vec![".claude".to_owned(), "settings.local.json".to_owned()],
     helper: true,
-    configure: |context| settings(context.profile, context.helper, context.port),
+    configure: |context| {
+        settings(
+            context.profile,
+            context.helper,
+            context.port,
+            context.models,
+        )
+    },
     merge,
     // The file is shared with the user, so key order and formatting are theirs.
     unchanged: |current, expected| {
@@ -41,7 +48,7 @@ pub(crate) const DEFINITION: Definition = Definition {
     },
 };
 
-fn settings(profile: &Profile, helper: &Path, port: u16) -> String {
+fn settings(profile: &Profile, helper: &Path, port: u16, models: &[String]) -> String {
     let env = [
         ("CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY", "1".to_owned()),
         ("CLAUDE_CODE_USE_BEDROCK", "0".to_owned()),
@@ -60,10 +67,11 @@ fn settings(profile: &Profile, helper: &Path, port: u16) -> String {
         ("CLAUDE_CODE_OAUTH_TOKEN", String::new()),
         ("CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR", String::new()),
     ];
-    let env: Map<String, Value> = env
+    let mut env: Map<String, Value> = env
         .into_iter()
         .map(|(key, value)| (key.to_owned(), value.into()))
         .collect();
+    env.extend(agent_defaults(models));
     Value::Object(json::object([
         ("apiKeyHelper", shell_quote(&text(helper)).into()),
         ("env", Value::Object(env)),
@@ -183,9 +191,6 @@ fn launch_settings(manifest: &Manifest) -> Result<Option<String>, AgentError> {
             ("replaceBuiltInOptions", true.into()),
         ])),
     );
-    if let Some(Value::Object(env)) = settings.get_mut("env") {
-        env.extend(agent_defaults(&manifest.models));
-    }
     Ok(Some(format!("{}\n", js::pretty(&Value::Object(settings)))))
 }
 

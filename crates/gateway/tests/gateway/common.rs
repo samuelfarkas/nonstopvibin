@@ -82,6 +82,7 @@ impl Host for TestHost {
         profile: &ProfileId,
         agent: Agent,
         _route: ClaudeRoute,
+        _others: bool,
     ) -> impl Future<Output = Result<Catalog, Refusal>> + Send {
         std::future::ready(self.catalogs[&(profile.to_string(), agent)].clone())
     }

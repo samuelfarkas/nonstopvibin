@@ -373,6 +373,54 @@ fn a_claude_agent_account_points_at_its_profiles_engine_never_cloaks_and_owns_on
 }
 
 #[test]
+fn no_account_but_claude_agent_is_listed_under_agent() {
+    // Saved before the prefix was reserved: one with the prefix, one with a model under it.
+    let accounts: Vec<ApiAccount> = vec![
+        serde_json::from_value(json!({
+            "id": "prefixed", "name": "API", "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com/v1", "prefix": "agent",
+            "models": [{ "id": "claude-opus-5-5", "protocol": "anthropic" }], "disabled": false,
+        }))
+        .unwrap(),
+        serde_json::from_value(json!({
+            "id": "named", "name": "Custom", "provider": "custom",
+            "baseUrl": "https://custom.example.invalid/v1", "prefix": "",
+            "models": [
+                { "id": "agent/claude-opus-5-5", "protocol": "anthropic" },
+                { "id": "claude-sonnet-5-5", "protocol": "anthropic" },
+            ],
+            "disabled": false,
+        }))
+        .unwrap(),
+    ];
+    let config = CoreConfiguration::new(
+        &profile("round-robin", false),
+        9000,
+        "<auth>".to_owned(),
+        (CoreKey::new("core"), ManagementKey::new("management")),
+        &accounts,
+        |id: &AccountId| Ok(ApiKey::new(format!("key-{id}"))),
+        Some(8317),
+    )
+    .unwrap()
+    .to_json();
+    assert_eq!(
+        config["claude-api-key"],
+        json!([
+            {
+                "api-key": "key-prefixed", "prefix": "", "base-url": "https://api.anthropic.com",
+                "headers": {}, "models": [{ "name": "claude-opus-5-5", "alias": "claude-opus-5-5" }],
+            },
+            {
+                "api-key": "key-named", "prefix": "",
+                "base-url": "https://custom.example.invalid", "headers": {},
+                "models": [{ "name": "claude-sonnet-5-5", "alias": "claude-sonnet-5-5" }],
+            },
+        ])
+    );
+}
+
+#[test]
 fn credentials_never_cross_endpoints_whose_urls_share_a_suffix() {
     let custom = |id: &str, name: &str, base_url: &str, model: &str| {
         let stored = json!({

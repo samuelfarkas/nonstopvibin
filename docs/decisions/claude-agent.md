@@ -164,15 +164,23 @@ harness ─(Chat | Responses | Messages)─▶ daemon gateway /p/<slug>
   (a prefix would register the plain id too). Plain Claude ids therefore reach only the
   sign-ins and Anthropic API keys, and `agent/` ids only Claude Agent. Each agent connection
   stores a `claudeRoute` (default from `src/shared/agents.ts`); curation
-  (`crates/agents/src/catalog.rs` `by_route`) offers, of a model served both ways, only the
-  route's id, and keeps a model served one way. pi's generated catalog request names the
-  route (`claude=agent|proxy`) when the connection chose one. A Claude Code connection on
-  Claude Agent gets `ANTHROPIC_DEFAULT_{HAIKU,SONNET,OPUS,FABLE}_MODEL` set to `agent/`
-  ids in its launch settings, so its own default and background models follow (the real
+  (`crates/agents/src/catalog.rs` `by_route`) offers the route's source: while Claude Agent serves any model, an agent on it gets no plain Claude
+  id (the sign-in lists about 20 Claude models, Claude Agent the few `initialize` resolves),
+  and on the proxy no `agent/` id while plain Claude ids exist; a route without its source
+  falls back to the other. pi's and OpenCode's generated catalog requests name the route
+  (`claude=agent|proxy`) when the connection chose one; Codex always tags its catalog
+  request and carries `others` and the route in `x-nonstopvibin-catalog`, which the gateway
+  drops before forwarding. A Claude Code connection on Claude Agent gets
+  `ANTHROPIC_DEFAULT_{HAIKU,SONNET,OPUS,FABLE}_MODEL` set to `agent/` ids in its project
+  settings, so its own default and background models follow (the real
   2.1.326 sent `agent/claude-haiku-5-5` for `--model haiku` with the variable set, and the
   same betas, thinking and limits for `agent/claude-opus-5-5` as for the plain id). An
   earlier design that also registered plain ids while no sign-in existed was dropped: adding
   a sign-in would have moved running agents onto the cloaked route without a choice.
+  Nothing else may claim the namespace: API accounts refuse the `agent` prefix and, without
+  a prefix, `agent/` model ids; a credential import whose `prefix` or model aliases name it is
+  refused; and the config writer lists accounts saved with them before only under their plain
+  ids.
 - **OpenCode 2.** It ships a Claude Agent provider of its own (`claude-agent`, entrypoint
   `opencode`, the user's `~/.claude`), so the alias avoids `claude-agent/`. It shares no
   folder with this engine, whose `CLAUDE_CONFIG_DIR` is per profile under the app's data.
