@@ -8,8 +8,9 @@
 //! through [`Host`], whose answers carry no management key, so a profile key cannot reach the
 //! management API.
 //!
-//! Bodies are never parsed or buffered: they pass through as hyper frames, with hyper's buffers
-//! capped at `MAX_BUF_SIZE`. Each request opens its own upstream connection, which hyper
+//! Bodies pass through as hyper frames, with hyper's buffers capped at `MAX_BUF_SIZE`. The one
+//! exception is a small JSON 429 from `/v1/messages`, which `reset` reads to put its reset time
+//! where Claude Code's host finds it. Each request opens its own upstream connection, which hyper
 //! closes when the core's response body or the pending response is dropped. hyper notices a
 //! hang-up during a silent stream: once a request is read, its connection keeps a read pending
 //! and fails on the agent's FIN, which drops the response body, closing the upstream connection
@@ -19,6 +20,7 @@
 mod body;
 mod flight;
 mod headers;
+mod reset;
 mod route;
 
 use std::borrow::Cow;
@@ -281,6 +283,7 @@ impl<H: Host> Gateway<H> {
         if let Some(agent) = route.catalog {
             return self.catalog(&lease, agent).await;
         }
+        let messages = route.target.path() == "/v1/messages";
         let (mut sender, connection) = handshake(lease.core).await?;
         tokio::spawn(connection);
         let mut upstream = Request::new(body);
@@ -297,9 +300,19 @@ impl<H: Host> Gateway<H> {
             .send_request(upstream)
             .await
             .map_err(|_| Refusal::unavailable())?;
-        let (head, body) = response.into_parts();
+        let (mut head, body) = response.into_parts();
+        let limited = messages && head.status == StatusCode::TOO_MANY_REQUESTS;
+        let body = if let Some(seconds) = limited.then(|| reset::seconds(&head.headers)).flatten() {
+            let read = read_body(body).await.ok_or_else(Refusal::unavailable)?;
+            let body = reset::with_reset(&read, seconds).unwrap_or(read);
+            head.headers
+                .insert(header::CONTENT_LENGTH, body.len().into());
+            Body::full(body)
+        } else {
+            Body::upstream(body, lease.flight)
+        };
         // A fresh response: the core's reason phrase stays behind, as Node's writeHead drops it.
-        let mut reply = Response::new(Body::upstream(body, lease.flight));
+        let mut reply = Response::new(body);
         *reply.status_mut() = head.status;
         *reply.headers_mut() = head.headers;
         headers::rewrite_response(reply.headers_mut(), lease.auth.slug_header.clone(), false);
@@ -448,6 +461,20 @@ where
         .handshake(TokioIo::new(stream))
         .await
         .map_err(|_| Refusal::unavailable())
+}
+
+/// A whole response body; `None` when the core's connection fails first.
+async fn read_body(mut body: Incoming) -> Option<Vec<u8>> {
+    let mut read = Vec::new();
+    while let Some(frame) =
+        std::future::poll_fn(|cx| hyper::body::Body::poll_frame(std::pin::Pin::new(&mut body), cx))
+            .await
+    {
+        if let Ok(data) = frame.ok()?.into_data() {
+            read.extend_from_slice(&data);
+        }
+    }
+    Some(read)
 }
 
 fn proxy_error(status: StatusCode) -> Response<Body> {

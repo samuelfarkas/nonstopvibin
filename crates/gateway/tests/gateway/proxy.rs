@@ -421,3 +421,67 @@ async fn a_refused_upgrade_is_a_proxy_error() {
         assert_eq!(gateway.in_flight(&work()), 0);
     }
 }
+
+/// The core's answer once every credential for the model is cooling down, as it sent it to
+/// Claude Code through the gateway.
+const COOLDOWN: &str = r#"{"type":"error","error":{"type":"rate_limit_error","message":"All credentials for model claude-opus-5-5 are cooling down via provider claude (last error: rate_limit_error: This request would exceed your account's rate limit. Please try again later.) (reset after 1h14m58s)"}}"#;
+
+/// A core that answers every request with `COOLDOWN` and `Retry-After: 4498`.
+async fn cooling_core() -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                read_until(&mut socket, &mut head, b"\r\n\r\n").await;
+                let answer = format!(
+                    "HTTP/1.1 429 Too Many Requests\r\ncontent-type: application/json\r\n\
+                     retry-after: 4498\r\ncontent-length: {}\r\n\r\n{COOLDOWN}",
+                    COOLDOWN.len()
+                );
+                socket.write_all(answer.as_bytes()).await.unwrap();
+            });
+        }
+    });
+    address
+}
+
+fn limited_request(target: &str) -> RawRequest {
+    RawRequest {
+        method: "POST".to_owned(),
+        target: target.to_owned(),
+        headers: vec![
+            ("Authorization".to_owned(), format!("Bearer {}", key('a'))),
+            ("Content-Type".to_owned(), "application/json".to_owned()),
+        ],
+        body: "{}".to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_messages_429_leads_with_the_reset_from_retry_after() {
+    let (address, gateway) = spawn_gateway(TestHost::work(Wake::At(cooling_core().await))).await;
+    let limited = send(address, &limited_request("/v1/messages")).await;
+    assert_eq!(limited.status, 429);
+    assert_eq!(limited.header("retry-after"), Some("4498"));
+    assert_eq!(
+        limited.header("content-length"),
+        Some(limited.body.len().to_string().as_str())
+    );
+    let body: serde_json::Value = serde_json::from_slice(&limited.body).unwrap();
+    assert_eq!(
+        body,
+        serde_json::json!({ "type": "error", "error": {
+            "type": "rate_limit_error",
+            "message": "Rate limited (reset after 1h14m58s): All credentials for model claude-opus-5-5 are cooling down via provider claude (last error: rate_limit_error: This request would exceed your account's rate limit. Please try again later.)",
+        } })
+    );
+    within(LIMIT, "the release", || gateway.in_flight(&work()) == 0).await;
+
+    // Codex waits out `Retry-After` itself, so other endpoints keep the core's body.
+    let responses = send(address, &limited_request("/v1/responses")).await;
+    assert_eq!(responses.status, 429);
+    assert_eq!(String::from_utf8_lossy(&responses.body), COOLDOWN);
+}

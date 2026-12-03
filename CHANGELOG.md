@@ -11,6 +11,15 @@
   the five provider calls T3 Code makes with the app's own headers, and never starts
   a core. See [Show limits in T3 Code](README.md#show-limits-in-t3-code).
 
+### Fixed
+
+- T3 Code shows when a Claude rate limit resets, and can resume the thread then,
+  instead of "Reset time unavailable; retry manually". When every account for a
+  model was cooling down, the proxy core named its provider in the error, and T3
+  Code no longer found the reset time in it. A rate-limited `/v1/messages` answer
+  now starts with `Rate limited (reset after 1h14m58s):`, taken from the core's
+  `Retry-After`.
+
 ## [0.3.1] - 2026-11-26
 
 ### Fixed
