@@ -218,6 +218,11 @@ file. The app rewrites that file at each start, so the ID changes then; nothing
 reads it. Linux uses the standard GLIBC 2.17 release assets; dynamic plugins remain
 disabled. Since 8.0.67 the core supplies its own Claude Code fingerprint without a
 wrapper override.
+The 8.1.13 upgrade changes none of the configuration keys, `/v0/management` routes,
+cooldowns, sign-in ports or rate-limit responses the app relies on, and needs no
+`minApp`. Claude credential files gain `organization_type` and `rate_limit_tier`,
+and the core now writes credential files through a temporary `.<name>.tmp-*` file,
+which the app's import ignores.
 App startup upgrades existing owned Pi connections; reload Pi to remove older
 tool-change fallbacks. Core installation replaces the binary for the next process
 start; restart NonstopVibin to replace any running profile cores.

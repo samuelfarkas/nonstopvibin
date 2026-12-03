@@ -1,5 +1,5 @@
 //! Behaviour of the pinned core (`core-release.json`) that the app must match. Read from
-//! `CLIProxyAPI` 8.1.0: re-read each fact here when the pin moves to another release.
+//! `CLIProxyAPI` 8.1.13: re-read each fact here when the pin moves to another release.
 
 use std::time::Duration;
 

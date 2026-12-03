@@ -17,15 +17,15 @@ fn message(result: Result<(), CoreError>) -> (String, u16) {
 #[test]
 fn the_bundled_pin_is_the_reviewed_release() {
     let pin = bundled_pin().unwrap();
-    assert_eq!(pin.version.to_string(), "8.1.0");
+    assert_eq!(pin.version.to_string(), "8.1.13");
     assert_eq!(pin.min_app, None);
     assert_eq!(
         pin.checksums.get(CoreTarget::LinuxX64).to_string(),
-        "09492d9a338eb2d84b5e86f5456af0ff1fa951ad266c3df78e7db571e8ec41b1"
+        "27b21577cc3b25b594a2b028d2e96b0f299b5e40e1d9722dff5a1cb7d0035ee8"
     );
     assert_eq!(
         pin.binaries.get(CoreTarget::DarwinArm64).to_string(),
-        "a18ee4edf52ce85c4363cd2e69ea22812b3bb1c64e29b68e9522151e2b1d24ae"
+        "b4ce3a39a416a396840208bbac27130b69cf83745e85eb1735ca6fe01e569249"
     );
 }
 
@@ -72,7 +72,7 @@ fn a_pin_is_written_in_the_files_key_order() {
     };
     let text = serde_json::to_string_pretty(&later).unwrap();
     assert!(
-        text.starts_with("{\n  \"version\": \"8.1.0\",\n  \"minApp\": \"0.3.0\",\n  \"checksums\": {\n    \"darwin_arm64\": "),
+        text.starts_with(&format!("{{\n  \"version\": \"{}\",\n  \"minApp\": \"0.3.0\",\n  \"checksums\": {{\n    \"darwin_arm64\": ", pin.version)),
         "{text}"
     );
 }
