@@ -3,6 +3,7 @@
 | Service                       | Connection                                                             | Quota adapter                                                 | Verification in this build                                                             |
 | ----------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | ChatGPT / Codex               | CLIProxyAPI OAuth; existing auth JSON                                  | Actual duration labels, primary/secondary/code-review windows | Core sign-in session lifecycle tested; live account inference and quota not yet tested |
+| Claude Agent                  | Your own signed-in Claude Code (`claude`)                              | None yet; a reached limit answers 429                         | Engine tested with a fake `claude` and the real one against a local fake upstream      |
 | Claude subscriptions          | CLIProxyAPI OAuth; existing auth JSON                                  | 5-hour, weekly and additional model windows                   | Parser and session plumbing tested; live account inference and quota not yet tested    |
 | Anthropic API                 | API key                                                                | Subscription quota does not apply                             | Native Messages and cross-protocol paths through the real core to local fixtures       |
 | OpenCode Go                   | Subscription API key                                                   | Rolling, weekly, monthly                                      | Discovery and wire-protocol handling implemented; live Go key still needed             |
@@ -28,6 +29,67 @@ For custom routes, cross-protocol reasoning/thinking metadata comes from CLIProx
 Subscription support follows the bundled [CLIProxyAPI core](https://github.com/router-for-me/CLIProxyAPI), which supports Claude OAuth login and multi-account load balancing. Connect a Claude subscription through **Sign in → Claude**, or import an existing CLIProxyAPI auth file into its profile. Anthropic API keys are a separate connection option.
 
 OpenCode Go is a subscription accessed with an API key, rather than an OAuth sign-in. It publishes model-specific wire protocols; nonstopvibin prefers discovery metadata and handles known model families. [OpenCode Go documentation](https://opencode.ai/docs/go/).
+
+## Claude Agent
+
+**Sign in → Claude Agent** serves a profile's Claude subscription through your own
+signed-in Claude Code, beside or instead of a Claude sign-in in the proxy core. Claude
+Code makes every request to Anthropic itself, with its real client identity and the
+entrypoint label `nonstopvibin`, and nonstopvibin never reads or copies the Claude login.
+Pi, Codex and OpenCode reach it through the profile as they reach any other subscription.
+
+1. Install Claude Code, so `claude` is on `PATH`, in `~/.local/bin` or
+   `~/.claude/local`, or in `/opt/homebrew/bin` or `/usr/local/bin`.
+2. Run the sign-in command the app shows, once per profile:
+   `CLAUDE_CONFIG_DIR=<data>/claude-agent/<profile id> claude auth login`. The profile
+   gets its own Claude Code configuration, so your everyday `claude` login is untouched.
+3. Choose **Connect**. The models are the ones Claude Code offers that sign-in.
+
+A profile holds one Claude Agent subscription; a reached limit is a 429. Each conversation
+runs in a `claude` process with no built-in tools, no settings files and no
+`CLAUDE.md`. The harness's own tools reach it over a local MCP server. Up to three run
+per profile, and an idle one stops after five minutes. A client that hangs up
+interrupts its turn. How it works is in
+[the decision record](decisions/claude-agent.md).
+
+**Choosing the route per agent.** A profile can hold a Claude Agent subscription and
+Claude sign-ins together. Claude Agent's models are called `agent/<model>`, and the plain
+Claude model ids stay the sign-ins' and those of Anthropic API keys without a prefix. No
+other account or imported credential may use the `agent` prefix or `agent/` model ids.
+Each connected agent picks where its Claude models come from, under **Connect agents →
+Claude models go through**:
+
+- **Claude sign-in:** the default for Claude Code, which reaches the proxy as itself, so
+  nothing imitates it.
+- **Claude Agent:** the default for pi, Codex and OpenCode, for which the proxy would
+  imitate Claude Code.
+
+While the chosen source serves any Claude model, the agent is offered none of the other
+source's; Anthropic API keys with their own prefix and other vendors' models stay. With one
+source, every agent uses it and the choice is not shown. Requests never switch routes on
+their own: a limit reached on one is not covered by the other. Claude Code on Claude Agent
+gets its default and background models (`ANTHROPIC_DEFAULT_*_MODEL`) pointed at `agent/`
+ids in the project's settings. pi and OpenCode reread their catalog at start; Codex asks
+for its curated list with the route in an `x-nonstopvibin-catalog` header.
+
+OpenCode 2 has a Claude Agent provider of its own (`claude-agent`, entrypoint
+`opencode`, your `~/.claude` login). It shares nothing with this app's per-profile Claude
+Code folders; both count against the same plan when signed in to the same account. This
+app's OpenCode connection is a version 1 plugin, which OpenCode 2 does not load.
+
+**Account risk.** Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance)
+says that developers building products or services with the Agent SDK should use
+API-key authentication, and that OAuth is meant for ordinary use of Claude Code and
+Anthropic's native apps. In January 2026 an Anthropic staff post on X called
+third-party harnesses that use Claude subscriptions a Terms of Service violation.
+Claude Agent removes the client imitation and the credential handling of the cloaked
+Claude sign-in, so it carries less risk than that route for harnesses other than Claude
+Code. It does not make driving a
+subscription from other harnesses sanctioned.
+
+Not verified yet: traffic of a real subscription, a real plan-limit 429 and its reset
+time, and macOS. On Linux a `claude` process dies with the daemon; on macOS it exits
+once its turn ends and its input closes.
 
 ## Codex banked resets
 

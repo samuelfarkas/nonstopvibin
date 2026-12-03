@@ -14,12 +14,15 @@ use std::future::Future;
 use std::sync::Arc;
 
 use nsv_core::pool::Pool;
+use nsv_domain::endpoint::CLAUDE_AGENT_PREFIX;
 use nsv_domain::error::AppError;
 use nsv_domain::id::{AccountId, ProfileId};
 use nsv_domain::js::{encode_uri_component, text};
-use nsv_domain::registry::{OAuthProvider, Provider, registry};
-use nsv_domain::secret::same_secret;
-use nsv_domain::wire::{Account, AccountKind, AccountPatch, ApiAccountInput, OAuthAction};
+use nsv_domain::registry::{OAuthProvider, Protocol, Provider, registry};
+use nsv_domain::secret::{ApiKey, same_secret};
+use nsv_domain::wire::{
+    Account, AccountKind, AccountPatch, ApiAccount, ApiAccountInput, ApiModel, Extra, OAuthAction,
+};
 use nsv_files::write_atomic;
 use nsv_net::Method;
 use nsv_store::Store;
@@ -33,6 +36,26 @@ use crate::identity::{claude_identity, same_seat};
 use crate::quota::Quotas;
 use crate::source::PoolSource;
 use crate::task::detached;
+
+/// Whether the core would list a credential's models under `agent/`, which belongs to Claude
+/// Agent: its `prefix` (trimmed of spaces and slashes, as the core reads it) or a model alias
+/// under one of the keys the core reads them from.
+fn claims_claude_agent_ids(credential: &Map<String, Value>) -> bool {
+    let prefix = text(credential.get("prefix"))
+        .is_some_and(|prefix| prefix.trim().trim_matches('/') == CLAUDE_AGENT_PREFIX);
+    let alias = ["model_aliases", "model-aliases", "models"]
+        .iter()
+        .filter_map(|key| credential.get(*key)?.as_array())
+        .flatten()
+        .filter_map(|item| text(item.get("alias")))
+        .any(|alias| {
+            alias
+                .trim()
+                .strip_prefix(CLAUDE_AGENT_PREFIX)
+                .is_some_and(|rest| rest.starts_with('/'))
+        });
+    prefix || alias
+}
 
 /// A non-empty token field of a credential.
 fn token_of<'a>(credential: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
@@ -206,6 +229,12 @@ impl Credentials {
                 400,
             ));
         }
+        if claims_claude_agent_ids(&raw) {
+            return Err(AppError::new(
+                "This credential lists models under agent/, which are Claude Agent's. Remove its prefix or model aliases, then import it again.",
+                400,
+            ));
+        }
         let files = self.0.accounts.credential_files(profile).await?;
         let prior = match &reconnect {
             Some(id) => Some(
@@ -369,6 +398,63 @@ impl Credentials {
         .await?;
         self.0.quotas.refresh(profile, &account.id).await?;
         Ok(())
+    }
+
+    /// `POST …/claude-agent`: adds the profile's Claude Agent subscription, served by the
+    /// user's own Claude Code with `models`. Its core presents a new random key to the engine.
+    ///
+    /// # Errors
+    /// 409 when the profile already has one, or the store's, start's or
+    /// configuration's error.
+    pub async fn add_claude_agent(
+        &self,
+        profile: &ProfileId,
+        name: String,
+        models: Vec<String>,
+    ) -> Result<(), AppError> {
+        let (this, id) = (self.clone(), profile.clone());
+        self.queue(async move {
+            let key = ApiKey::generate().map_err(AppError::internal)?;
+            let account = ApiAccount {
+                id: AccountId::parse(&nsv_domain::random::uuid().map_err(AppError::internal)?)
+                    .map_err(AppError::internal)?,
+                name,
+                provider: Provider::ClaudeAgent,
+                base_url: String::new(),
+                prefix: CLAUDE_AGENT_PREFIX.to_owned(),
+                models: models
+                    .into_iter()
+                    .map(|model| ApiModel {
+                        id: model,
+                        protocol: Protocol::Anthropic,
+                        extra: Extra::new(),
+                    })
+                    .collect(),
+                disabled: false,
+                extra: Extra::new(),
+            };
+            let profile = id.clone();
+            this.0
+                .store
+                .call(move |db| {
+                    let existing = db.api_accounts(&profile)?;
+                    if existing
+                        .iter()
+                        .any(|known| known.provider == Provider::ClaudeAgent)
+                    {
+                        return Err(AppError::new(
+                            "This profile already has a Claude Agent subscription.",
+                            409,
+                        )
+                        .into());
+                    }
+                    db.save_api_account(&profile, &account, Some(&key))
+                })
+                .await?;
+            this.0.pool.start(&id, false).await?;
+            this.0.pool.configure(&id).await
+        })
+        .await
     }
 
     /// `PATCH …/accounts/:accountId`: pauses or resumes an account, or changes its priority or
