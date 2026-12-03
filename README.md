@@ -175,10 +175,6 @@ CPU per request, the desktop-mode runs and what is not measured yet on macOS.
 
 ## Show limits in T3 Code
 
-> [!NOTE]
-> New on `main` since 0.3.1: it ships in the next release. Until then, build from source
-> to use it.
-
 T3 Code can show a profile's subscription limits in its usage panel. Each profile
 serves a CLIProxyAPI-compatible usage hub for this.
 
