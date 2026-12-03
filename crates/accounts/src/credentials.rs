@@ -14,6 +14,7 @@ use std::future::Future;
 use std::sync::Arc;
 
 use nsv_core::pool::Pool;
+use nsv_domain::endpoint::CLAUDE_AGENT_PREFIX;
 use nsv_domain::error::AppError;
 use nsv_domain::id::{AccountId, ProfileId};
 use nsv_domain::js::{encode_uri_component, text};
@@ -208,9 +209,6 @@ impl Credentials {
                 400,
             ));
         }
-        if provider == Provider::Claude.as_str() {
-            self.0.accounts.refuse_beside_claude_agent(profile).await?;
-        }
         let files = self.0.accounts.credential_files(profile).await?;
         let prior = match &reconnect {
             Some(id) => Some(
@@ -380,7 +378,7 @@ impl Credentials {
     /// user's own Claude Code with `models`. Its core presents a new random key to the engine.
     ///
     /// # Errors
-    /// 409 when the profile already has one or has Claude sign-ins, or the store's, start's or
+    /// 409 when the profile already has one, or the store's, start's or
     /// configuration's error.
     pub async fn add_claude_agent(
         &self,
@@ -390,18 +388,6 @@ impl Credentials {
     ) -> Result<(), AppError> {
         let (this, id) = (self.clone(), profile.clone());
         self.queue(async move {
-            // The credential files are what the core loads, even before an account sync lists
-            // a new one.
-            let files = this.0.accounts.credential_files(&id).await?;
-            if files
-                .iter()
-                .any(|file| text(file.raw.get("type")) == Some(Provider::Claude.as_str()))
-            {
-                return Err(AppError::new(
-                    "This profile has Claude sign-ins. Add Claude Agent to another profile, or remove them first.",
-                    409,
-                ));
-            }
             let key = ApiKey::generate().map_err(AppError::internal)?;
             let account = ApiAccount {
                 id: AccountId::parse(&nsv_domain::random::uuid().map_err(AppError::internal)?)
@@ -409,7 +395,7 @@ impl Credentials {
                 name,
                 provider: Provider::ClaudeAgent,
                 base_url: String::new(),
-                prefix: String::new(),
+                prefix: CLAUDE_AGENT_PREFIX.to_owned(),
                 models: models
                     .into_iter()
                     .map(|model| ApiModel {
@@ -426,7 +412,10 @@ impl Credentials {
                 .store
                 .call(move |db| {
                     let existing = db.api_accounts(&profile)?;
-                    if existing.iter().any(|known| known.provider == Provider::ClaudeAgent) {
+                    if existing
+                        .iter()
+                        .any(|known| known.provider == Provider::ClaudeAgent)
+                    {
                         return Err(AppError::new(
                             "This profile already has a Claude Agent subscription.",
                             409,

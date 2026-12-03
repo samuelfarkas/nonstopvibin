@@ -13,7 +13,7 @@ use hyper::header;
 use hyper::service::service_fn;
 use hyper::{Request, Response};
 use nsv_domain::id::{ProfileId, ProfileSlug};
-use nsv_domain::registry::Agent;
+use nsv_domain::registry::{Agent, ClaudeRoute};
 use nsv_domain::secret::{ClientKey, CoreKey, KeyDigest};
 use nsv_gateway::{Activity, Body, Catalog, Gateway, Host, ProfileAuth, Refusal, serve_connection};
 use nsv_testkit::dechunk;
@@ -81,6 +81,7 @@ impl Host for TestHost {
         &self,
         profile: &ProfileId,
         agent: Agent,
+        _route: ClaudeRoute,
     ) -> impl Future<Output = Result<Catalog, Refusal>> + Send {
         std::future::ready(self.catalogs[&(profile.to_string(), agent)].clone())
     }

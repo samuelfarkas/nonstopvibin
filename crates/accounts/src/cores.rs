@@ -429,9 +429,6 @@ impl Cores {
         provider: OAuthProvider,
         reconnect: Option<AccountId>,
     ) -> Result<OAuthSession, AppError> {
-        if provider == OAuthProvider::Claude {
-            self.accounts.refuse_beside_claude_agent(profile).await?;
-        }
         self.sign_in.begin(profile, provider, reconnect).await
     }
 

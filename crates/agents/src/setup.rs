@@ -528,6 +528,7 @@ impl Inner {
             agent: input.agent,
             project_directory: input.project_directory.clone(),
             other_providers: input.other_providers,
+            claude_route: input.claude_route,
             models: manifest.models.clone(),
             needs_reconnect: None,
             projects,

@@ -1,8 +1,8 @@
 # Decision record: serve Claude subscriptions through the user's own `claude`
 
-Status: accepted for a first version, November 2026. The policy evidence comes from a
-deep-research run with checked citations, kept outside the repository. The spike evidence
-below was run on Hive against Claude Code 2.1.326 and CLIProxyAPI 8.1.0.
+Status: accepted, December 2026, with the owner's decisions below. The policy evidence comes
+from a deep-research run with checked citations, kept outside the repository. The spike
+evidence below was run on Hive against Claude Code 2.1.326 and CLIProxyAPI 8.1.0.
 
 ## Context
 
@@ -22,6 +22,19 @@ native apps. In January 2026 an Anthropic staff post on X called third-party har
 Claude subscriptions a Terms of Service violation. This route removes the fingerprint imitation
 and the credential intermediation, so it carries less risk than cloaking. It does not make
 driving a subscription from other harnesses sanctioned.
+
+## Owner decisions
+
+- **Both routes stay, chosen per connected agent.** The Claude sign-in through the proxy core
+  is kept beside Claude Agent. When a profile has both, each agent connection picks where its
+  Claude models go. Claude Code defaults to the sign-in: it reaches the proxy as itself, so
+  nothing imitates it. pi, Codex and OpenCode default to Claude Agent. A retirement of the
+  sign-in was built and reverted in this change.
+- **Anthropic is not asked first.** OpenCode and T3 Code ship the same approach. The rules
+  quoted in the context still stand, and the account risk is the user's.
+- **Earlier images go along, as OpenCode sends them.** See Fresh, below.
+- **Downgrades are not supported.** A build from before Claude Agent cannot read a store that
+  holds a Claude Agent account.
 
 ## Decision
 
@@ -106,7 +119,13 @@ harness ─(Chat | Responses | Messages)─▶ daemon gateway /p/<slug>
     tools changed. The engine runs `--resume` with the new settings. A request that carries
     tool results never resumes: no stopped process can still answer its calls.
   - **Fresh.** Anything else, such as an edit, compaction, another model's turns or a lost
-    session. The unseen history goes as one `<conversation-checkpoint>` user message.
+    session. The unseen history goes as one `<conversation-checkpoint>` user message. Its
+    images, from user messages and from tool results, go along in place, each inside a
+    `document` block (`source.type: "content"`), as OpenCode sends them. Claude Code takes a
+    plain image block for one just pasted: it saves a copy under `/tmp/claude-<uid>/` and
+    adds a line naming that file (measured with 2.1.326). The new message's own images go
+    as plain image blocks, as OpenCode and T3 Code send them. T3 Code drops earlier images
+    instead.
   - **Side call.** A request without tools, such as a title, runs once with
     `--no-session-persistence`.
 
@@ -134,23 +153,42 @@ harness ─(Chat | Responses | Messages)─▶ daemon gateway /p/<slug>
   answer: 429 with `retry-after` when Claude Code reported a reset time, 400 "prompt is too
   long" so harnesses compact, 529 when overloaded, and 401 asking the user to sign in again. A
   client that hangs up interrupts the turn.
-- **One account.** A profile holds at most one Claude Agent subscription, and never together
-  with Claude OAuth seats: connecting beside either, a Claude sign-in or a Claude credential
-  import into such a profile all answer 409. Nothing rotates or fails over between Claude
-  accounts. A limit is a 429. The account is an API-key account of the `claude-agent` provider:
-  its models are the deduplicated `resolvedModel`s of `initialize`, its key is random and only
-  the profile's core presents it, and the core's entry points at the daemon's port, computed
-  when the config is written.
+- **One account.** A profile holds at most one Claude Agent subscription: connecting a
+  second answers 409. Nothing rotates or fails over between Claude accounts. A limit is a 429. The account is an API-key account of the `claude-agent` provider with the prefix
+  `agent`: its models are the deduplicated `resolvedModel`s of `initialize`, its key is
+  random and only the profile's core presents it, and the core's entry points at the
+  daemon's port, computed when the config is written.
+- **Routing beside Claude sign-ins.** The core cannot pin a request to a credential from
+  HTTP, so model names decide. The Claude Agent entry lists each model under the alias
+  `agent/<model>` alone, with no entry prefix: the core 8.1.0 then registers only the alias
+  (a prefix would register the plain id too). Plain Claude ids therefore reach only the
+  sign-ins and Anthropic API keys, and `agent/` ids only Claude Agent. Each agent connection
+  stores a `claudeRoute` (default from `src/shared/agents.ts`); curation
+  (`crates/agents/src/catalog.rs` `by_route`) offers, of a model served both ways, only the
+  route's id, and keeps a model served one way. pi's generated catalog request names the
+  route (`claude=agent|proxy`) when the connection chose one. A Claude Code connection on
+  Claude Agent gets `ANTHROPIC_DEFAULT_{HAIKU,SONNET,OPUS,FABLE}_MODEL` set to `agent/`
+  ids in its launch settings, so its own default and background models follow (the real
+  2.1.326 sent `agent/claude-haiku-5-5` for `--model haiku` with the variable set, and the
+  same betas, thinking and limits for `agent/claude-opus-5-5` as for the plain id). An
+  earlier design that also registered plain ids while no sign-in existed was dropped: adding
+  a sign-in would have moved running agents onto the cloaked route without a choice.
+- **OpenCode 2.** It ships a Claude Agent provider of its own (`claude-agent`, entrypoint
+  `opencode`, the user's `~/.claude`), so the alias avoids `claude-agent/`. It shares no
+  folder with this engine, whose `CLAUDE_CONFIG_DIR` is per profile under the app's data.
+  OpenCode 2 does not load version 1 plugins, so this app's OpenCode connection (no longer
+  offered) does not reach it.
 
 ## Out of scope, kept as follow-ups
 
-- Deprecating or migrating existing Claude OAuth seats. The cloaked route stays available,
-  so this is the owner's call.
 - Forking a session at the last shared message. A divergence starts fresh with a checkpoint.
 - `count_tokens`, images in tool results beyond base64, and Windows.
-- Offering this to other users. The Agent SDK overview says third parties may not offer
-  claude.ai login "unless previously approved". This is for the owner's own use until Anthropic
-  is asked.
+- Asking Anthropic. The Agent SDK overview says third parties may not offer claude.ai login
+  "unless previously approved"; the owner relies on OpenCode's and T3 Code's precedent
+  instead.
+- Marking a Claude Code connection for reconnection when its saved `agent/` models stop
+  existing, for example after the Claude Agent account is removed. pi and OpenCode reread
+  their catalog at start.
 
 ## Evidence
 
@@ -164,6 +202,12 @@ harness ─(Chat | Responses | Messages)─▶ daemon gateway /p/<slug>
   against the spike's fake upstream: two parallel tool calls round-tripped, a call held for 75 s
   kept Claude Code waiting with progress notifications, and the upstream request carried
   `cc_entrypoint=nonstopvibin` with no cloak additions.
+- Routing: the core 8.1.0 listed only `agent/claude-opus-5-5` for an entry aliasing
+  `claude-opus-5-5`, and the engine test's usage records show provider `claude`, alias
+  `agent/claude-opus-5-5` and upstream model `claude-opus-5-5`, which pricing reads.
+- Images: the real `claude` 2.1.326 forwarded a plain image block and a document-wrapped one
+  to a fake upstream. It saved the plain one to a temporary file and added
+  `[Image: source: <path>]`, and passed the document on unchanged.
 - Not covered here: traffic of a real subscription, a real plan-limit 429 and its reset headers
   (the `rate_limit_event` reset time is read as `rate_limit_info.resetsAt`, unverified), and
   macOS. These need the owner's account and are listed in the pull request.

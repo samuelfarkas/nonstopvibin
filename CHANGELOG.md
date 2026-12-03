@@ -5,13 +5,16 @@
 ### Added
 
 - **Claude Agent**: a profile's Claude subscription can be served by your own
-  signed-in Claude Code instead of a Claude sign-in in the proxy core. Claude Code
-  makes the requests to Anthropic itself, with its own identity and the entrypoint
-  label `nonstopvibin`; the harness's tools reach it over a local MCP server.
-  **Sign in → Claude Agent** shows the sign-in command for the profile and connects
-  it. A profile holds one Claude Agent subscription and no Claude sign-ins beside it.
-  This is lower risk than the cloaked Claude sign-in, not sanctioned use; see
-  [Claude Agent](docs/providers.md#claude-agent).
+  signed-in Claude Code, beside or instead of a Claude sign-in in the proxy core.
+  Claude Code makes the requests to Anthropic itself, with its own identity and the
+  entrypoint label `nonstopvibin`; the harness's tools reach it over a local MCP
+  server. **Sign in → Claude Agent** shows the sign-in command for the profile and
+  connects it. This is lower risk than the cloaked Claude sign-in for harnesses other
+  than Claude Code, not sanctioned use; see [Claude Agent](docs/providers.md#claude-agent).
+- With both kinds of Claude subscription in a profile, each connected agent chooses
+  where its Claude models go (**Connect agents → Claude models go through**): Claude
+  Code defaults to the Claude sign-in, pi, Codex and OpenCode to Claude Agent, whose
+  models are called `agent/<model>`.
 
 - T3 Code can show a profile's subscription limits. Each profile serves a
   CLIProxyAPI-compatible usage hub at `http://127.0.0.1:<port>/p/<slug>` behind its

@@ -2,7 +2,7 @@
 //! connection records under `<data>/agent-connections/<slug>/`.
 
 use nsv_domain::js;
-use nsv_domain::registry::{Agent, registry};
+use nsv_domain::registry::{Agent, ClaudeRoute, registry};
 use nsv_domain::wire::{AgentSelection, AgentSetupInput};
 use serde_json::{Map, Value};
 
@@ -160,7 +160,7 @@ fn setup_input(value: Value) -> Result<AgentSetupInput, AgentError> {
     strict(
         &object,
         "input",
-        &["agent", "projectDirectory", "otherProviders"],
+        &["agent", "projectDirectory", "otherProviders", "claudeRoute"],
     )?;
     Ok(AgentSetupInput {
         agent: agent(object.get("agent"))?,
@@ -169,6 +169,14 @@ fn setup_input(value: Value) -> Result<AgentSetupInput, AgentError> {
             None => None,
             Some(Value::Bool(other)) => Some(*other),
             Some(_) => return Err(invalid("input.otherProviders", "Invalid input")),
+        },
+        claude_route: match object.get("claudeRoute") {
+            None => None,
+            Some(Value::String(route)) => Some(
+                ClaudeRoute::from_id(route)
+                    .ok_or_else(|| invalid("input.claudeRoute", "Invalid input"))?,
+            ),
+            Some(_) => return Err(invalid("input.claudeRoute", "Invalid input")),
         },
     })
 }
@@ -212,6 +220,7 @@ fn legacy_input(value: Value) -> Result<(AgentSetupInput, Vec<String>), AgentErr
         agent: agent(object.get("agent"))?,
         project_directory: optional_project(object.get("projectDirectory"))?,
         other_providers: None,
+        claude_route: None,
     };
     validate_setup(&input)?;
     Ok((input, vec![model]))

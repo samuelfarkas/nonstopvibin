@@ -5,7 +5,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use nsv_domain::endpoint::profile_base;
+use nsv_domain::endpoint::{CLAUDE_AGENT_PREFIX, profile_base};
 use nsv_domain::js;
 use nsv_domain::wire::Profile;
 use nsv_files::resolve;
@@ -183,7 +183,32 @@ fn launch_settings(manifest: &Manifest) -> Result<Option<String>, AgentError> {
             ("replaceBuiltInOptions", true.into()),
         ])),
     );
+    if let Some(Value::Object(env)) = settings.get_mut("env") {
+        env.extend(agent_defaults(&manifest.models));
+    }
     Ok(Some(format!("{}\n", js::pretty(&Value::Object(settings)))))
+}
+
+/// Claude Code's own default and background models for each family it is offered through
+/// Claude Agent: its built-in plain ids would reach another Claude subscription, or nothing.
+fn agent_defaults(models: &[String]) -> Map<String, Value> {
+    [
+        ("haiku", "ANTHROPIC_DEFAULT_HAIKU_MODEL"),
+        ("sonnet", "ANTHROPIC_DEFAULT_SONNET_MODEL"),
+        ("opus", "ANTHROPIC_DEFAULT_OPUS_MODEL"),
+        ("fable", "ANTHROPIC_DEFAULT_FABLE_MODEL"),
+    ]
+    .into_iter()
+    .filter_map(|(family, variable)| {
+        let model = models.iter().find(|model| {
+            model
+                .strip_prefix(CLAUDE_AGENT_PREFIX)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .is_some_and(|plain| plain.contains(family))
+        })?;
+        Some((variable.to_owned(), model.clone().into()))
+    })
+    .collect()
 }
 
 /// The project a connection belongs to: the canonical directory, which must be owned without
@@ -247,4 +272,29 @@ fn git_marker(directory: &Path) -> Result<(), AgentError> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn claude_code_on_claude_agent_defaults_each_family_to_its_agent_id() {
+        let models = [
+            "claude-sonnet-5-5",
+            "agent/claude-opus-5-5",
+            "agent/claude-haiku-5-5",
+            "agent/claude-haiku-5-0",
+        ]
+        .map(str::to_owned);
+        assert_eq!(
+            Value::Object(agent_defaults(&models)),
+            serde_json::json!({
+                "ANTHROPIC_DEFAULT_HAIKU_MODEL": "agent/claude-haiku-5-5",
+                "ANTHROPIC_DEFAULT_OPUS_MODEL": "agent/claude-opus-5-5",
+            })
+        );
+        let plain = ["claude-opus-5-5".to_owned()];
+        assert!(agent_defaults(&plain).is_empty());
+    }
 }

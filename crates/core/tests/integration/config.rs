@@ -310,12 +310,12 @@ fn replays_the_golden_applied_comparisons() {
 }
 
 #[test]
-fn a_claude_agent_account_points_at_its_profiles_engine_and_never_cloaks() {
+fn a_claude_agent_account_points_at_its_profiles_engine_never_cloaks_and_owns_only_agent_ids() {
     let profile = profile("round-robin", false);
     let accounts: Vec<ApiAccount> = vec![
         serde_json::from_value(json!({
             "id": "agent", "name": "Claude Agent", "provider": "claude-agent", "baseUrl": "",
-            "prefix": "", "models": [
+            "prefix": "agent", "models": [
                 { "id": "claude-opus-5-5", "protocol": "anthropic" },
                 { "id": "claude-haiku-5-5", "protocol": "anthropic" },
             ],
@@ -349,9 +349,10 @@ fn a_claude_agent_account_points_at_its_profiles_engine_and_never_cloaks() {
                 "api-key": "key-agent", "prefix": "",
                 "base-url": "http://127.0.0.1:8317/claude-agent/00000000-0000-4000-8000-000000000001",
                 "headers": {},
+                // Only `agent/<model>`: the plain id stays the other Claude subscriptions'.
                 "models": [
-                    { "name": "claude-opus-5-5", "alias": "claude-opus-5-5" },
-                    { "name": "claude-haiku-5-5", "alias": "claude-haiku-5-5" },
+                    { "name": "claude-opus-5-5", "alias": "agent/claude-opus-5-5" },
+                    { "name": "claude-haiku-5-5", "alias": "agent/claude-haiku-5-5" },
                 ],
                 "cloak": { "mode": "never" },
             },

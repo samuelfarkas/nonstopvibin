@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use nsv_domain::endpoint::{OPENCODE_SESSION_HEADER, claude_agent_base};
+use nsv_domain::endpoint::{CLAUDE_AGENT_PREFIX, OPENCODE_SESSION_HEADER, claude_agent_base};
 use nsv_domain::id::{AccountId, ProfileId};
 use nsv_domain::js;
 use nsv_domain::registry::{Protocol, Provider, Strategy, registry};
@@ -125,7 +125,12 @@ impl CoreConfiguration {
                     .filter(|model| model.protocol == protocol)
                     .map(|model| ModelEntry {
                         name: model.id.clone(),
-                        alias: model.id.clone(),
+                        // Under its alias alone, so a plain Claude id never reaches Claude Agent.
+                        alias: if engine.is_some() {
+                            format!("{CLAUDE_AGENT_PREFIX}/{}", model.id)
+                        } else {
+                            model.id.clone()
+                        },
                     })
                     .collect();
                 if models.is_empty() {
@@ -155,7 +160,12 @@ impl CoreConfiguration {
                     }
                     Protocol::Anthropic => claude.push(KeyEntry {
                         api_key: key,
-                        prefix: account.prefix.clone(),
+                        // A prefix would register the plain id too; the alias carries it.
+                        prefix: if engine.is_some() {
+                            String::new()
+                        } else {
+                            account.prefix.clone()
+                        },
                         base_url: engine
                             .clone()
                             .unwrap_or_else(|| without_v1(&account.base_url).to_owned()),

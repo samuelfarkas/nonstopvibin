@@ -33,10 +33,10 @@ OpenCode Go is a subscription accessed with an API key, rather than an OAuth sig
 ## Claude Agent
 
 **Sign in → Claude Agent** serves a profile's Claude subscription through your own
-signed-in Claude Code instead of a Claude sign-in in the proxy core. Claude Code makes
-every request to Anthropic itself, with its real client identity and the entrypoint
-label `nonstopvibin`, and nonstopvibin never reads or copies the Claude login. Pi, Codex
-and OpenCode reach it through the profile as they reach any other subscription.
+signed-in Claude Code, beside or instead of a Claude sign-in in the proxy core. Claude
+Code makes every request to Anthropic itself, with its real client identity and the
+entrypoint label `nonstopvibin`, and nonstopvibin never reads or copies the Claude login.
+Pi, Codex and OpenCode reach it through the profile as they reach any other subscription.
 
 1. Install Claude Code, so `claude` is on `PATH`, in `~/.local/bin` or
    `~/.claude/local`, or in `/opt/homebrew/bin` or `/usr/local/bin`.
@@ -45,13 +45,34 @@ and OpenCode reach it through the profile as they reach any other subscription.
    gets its own Claude Code configuration, so your everyday `claude` login is untouched.
 3. Choose **Connect**. The models are the ones Claude Code offers that sign-in.
 
-A profile holds one Claude Agent subscription and no Claude sign-ins beside it, so
-nothing rotates between Claude accounts; a reached limit is a 429. Each conversation
+A profile holds one Claude Agent subscription; a reached limit is a 429. Each conversation
 runs in a `claude` process with no built-in tools, no settings files and no
 `CLAUDE.md`. The harness's own tools reach it over a local MCP server. Up to three run
 per profile, and an idle one stops after five minutes. A client that hangs up
 interrupts its turn. How it works is in
 [the decision record](decisions/claude-agent.md).
+
+**Choosing the route per agent.** A profile can hold a Claude Agent subscription and
+Claude sign-ins together. Claude Agent's models are then called `agent/<model>`, and the
+plain model ids stay the sign-ins'. Each connected agent picks which way its Claude models
+go, under **Connect agents → Claude models go through**:
+
+- **Claude sign-in:** the default for Claude Code, which reaches the proxy as itself, so
+  nothing imitates it.
+- **Claude Agent:** the default for pi, Codex and OpenCode, for which the proxy would
+  imitate Claude Code.
+
+With one kind of Claude subscription, every agent uses it and the choice is not shown. A
+model only one route serves stays on that route. Requests never switch routes on their
+own: a limit reached on one is not covered by the other, and adding or removing a sign-in
+does not move an agent's Claude Agent models. Claude Code on Claude Agent also gets its
+default and background models (`ANTHROPIC_DEFAULT_*_MODEL`) pointed at `agent/` ids when
+launched with the command the app shows.
+
+OpenCode 2 has a Claude Agent provider of its own (`claude-agent`, entrypoint
+`opencode`, your `~/.claude` login). It shares nothing with this app's per-profile Claude
+Code folders; both count against the same plan when signed in to the same account. This
+app's OpenCode connection is a version 1 plugin, which OpenCode 2 does not load.
 
 **Account risk.** Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance)
 says that developers building products or services with the Agent SDK should use
@@ -59,7 +80,8 @@ API-key authentication, and that OAuth is meant for ordinary use of Claude Code 
 Anthropic's native apps. In January 2026 an Anthropic staff post on X called
 third-party harnesses that use Claude subscriptions a Terms of Service violation.
 Claude Agent removes the client imitation and the credential handling of the cloaked
-Claude sign-in, so it carries less risk than that route. It does not make driving a
+Claude sign-in, so it carries less risk than that route for harnesses other than Claude
+Code. It does not make driving a
 subscription from other harnesses sanctioned.
 
 Not verified yet: traffic of a real subscription, a real plan-limit 429 and its reset

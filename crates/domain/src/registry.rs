@@ -260,6 +260,14 @@ closed_enum!(
     }
 );
 closed_enum!(
+    /// Which of a profile's Claude subscriptions an agent's Claude models go through: Claude
+    /// Agent (the user's own `claude`) or the proxy core's Claude sign-in.
+    ClaudeRoute {
+        Agent = "agent",
+        Proxy = "proxy",
+    }
+);
+closed_enum!(
     Strategy {
         RoundRobin = "round-robin",
         FillFirst = "fill-first",
@@ -290,6 +298,15 @@ impl From<OAuthProvider> for Provider {
             OAuthProvider::Kimi => Self::Kimi,
             OAuthProvider::Xai => Self::Xai,
         }
+    }
+}
+
+impl ClaudeRoute {
+    /// The registry's route for `agent`: the proxy for Claude Code, the genuine client there,
+    /// and Claude Agent for the others.
+    #[must_use]
+    pub fn default_for(agent: Agent) -> Self {
+        registry().agents.get(agent).claude_route
     }
 }
 
@@ -415,6 +432,9 @@ pub struct AgentEntry {
     /// the providers whose `native_agent` is this agent name one.
     pub native: Option<String>,
     pub catalog: Option<AgentCatalog>,
+    /// Where its Claude models go when a profile has both kinds of Claude subscription,
+    /// unless its connection chose.
+    pub claude_route: ClaudeRoute,
 }
 
 #[cfg(test)]

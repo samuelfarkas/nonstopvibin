@@ -40,6 +40,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 const MODEL: &str = "claude-opus-5-5";
+/// What a harness asks the core for: Claude Agent's models are `agent/<model>` there.
+const AGENT_MODEL: &str = "agent/claude-opus-5-5";
 const AGENT_KEY: &str = "nvc_test-agent-key";
 
 fn main() -> ExitCode {
@@ -366,6 +368,7 @@ struct World {
     core: CoreProcess,
     port: u16,
     key: String,
+    management: String,
 }
 
 impl World {
@@ -386,7 +389,7 @@ impl World {
                 let profile = db.create_profile("Claude Agent")?;
                 let account: ApiAccount = serde_json::from_value(json!({
                     "id": "agent", "name": "Claude Agent", "provider": "claude-agent",
-                    "baseUrl": "", "prefix": "",
+                    "baseUrl": "", "prefix": "agent",
                     "models": [{ "id": MODEL, "protocol": "anthropic" }], "disabled": false,
                 }))
                 .unwrap();
@@ -442,6 +445,7 @@ impl World {
             core,
             port,
             key: config.core_key.expose_secret().to_owned(),
+            management: management.clone(),
         };
         let reported = world.reported(&management).await;
         assert!(applied(&config, &reported), "{reported}");
@@ -473,6 +477,23 @@ impl World {
             );
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
+    }
+
+    /// The usage records the core queued since the last read, as the app drains them.
+    async fn usage(&self) -> Vec<Value> {
+        let authorization = format!("Bearer {}", self.management);
+        let response = loopback(LoopbackRequest {
+            to: Loopback::v4(self.port),
+            method: &Method::GET,
+            target: "/v0/management/usage-queue?count=50",
+            headers: &[("Authorization", &authorization)],
+            body: None,
+            timeout: Duration::from_secs(5),
+            limit: 1 << 20,
+        })
+        .await
+        .unwrap();
+        serde_json::from_slice(&response.body).unwrap()
     }
 
     /// A harness request to the core with its key; the JSON answer.
@@ -547,7 +568,7 @@ async fn a_chat_completions_tool_call_round_trips_through_one_claude_process() {
     let first = world
         .post(
             "/v1/chat/completions",
-            &json!({ "model": MODEL, "messages": [user], "tools": [read_tool()] }),
+            &json!({ "model": AGENT_MODEL, "messages": [user], "tools": [read_tool()] }),
         )
         .await;
     let message = &first["choices"][0]["message"];
@@ -567,7 +588,7 @@ async fn a_chat_completions_tool_call_round_trips_through_one_claude_process() {
     let second = world
         .post(
             "/v1/chat/completions",
-            &json!({ "model": MODEL, "messages": [user, assistant, answered], "tools": [read_tool()] }),
+            &json!({ "model": AGENT_MODEL, "messages": [user, assistant, answered], "tools": [read_tool()] }),
         )
         .await;
     let reply = &second["choices"][0]["message"]["content"];
@@ -579,13 +600,24 @@ async fn a_chat_completions_tool_call_round_trips_through_one_claude_process() {
         .post(
             "/v1/chat/completions",
             &json!({
-                "model": MODEL,
+                "model": AGENT_MODEL,
                 "messages": [user, assistant, answered, reply_turn, next],
                 "tools": [read_tool()],
             }),
         )
         .await;
     assert_eq!(third["choices"][0]["message"]["content"], "echo: thanks");
+    // The core records them under its `claude` routes and the upstream model, which is what
+    // the app prices; the `agent/` alias is only the name the harness used.
+    let usage = world.usage().await;
+    assert_eq!(usage.len(), 3, "{usage:?}");
+    for record in &usage {
+        assert_eq!(
+            (&record["provider"], &record["alias"], &record["model"]),
+            (&json!("claude"), &json!(AGENT_MODEL), &json!(MODEL)),
+            "{record}"
+        );
+    }
     let starts = world.starts();
     assert_eq!(starts.len(), 1, "{:?}", world.log());
     let log = world.log();
@@ -607,7 +639,7 @@ async fn a_responses_tool_call_round_trips_through_one_claude_process() {
     let first = world
         .post(
             "/v1/responses",
-            &json!({ "model": MODEL, "input": [user], "tools": [tool] }),
+            &json!({ "model": AGENT_MODEL, "input": [user], "tools": [tool] }),
         )
         .await;
     let output = first["output"].as_array().unwrap();
@@ -625,7 +657,7 @@ async fn a_responses_tool_call_round_trips_through_one_claude_process() {
     let second = world
         .post(
             "/v1/responses",
-            &json!({ "model": MODEL, "input": input, "tools": [tool] }),
+            &json!({ "model": AGENT_MODEL, "input": input, "tools": [tool] }),
         )
         .await;
     let text: String = second["output"]
@@ -647,7 +679,7 @@ async fn two_parallel_tool_calls_are_answered_in_one_request() {
     let first = world
         .post(
             "/v1/chat/completions",
-            &json!({ "model": MODEL, "messages": [user], "tools": [read_tool()] }),
+            &json!({ "model": AGENT_MODEL, "messages": [user], "tools": [read_tool()] }),
         )
         .await;
     let message = &first["choices"][0]["message"];
@@ -666,7 +698,7 @@ async fn two_parallel_tool_calls_are_answered_in_one_request() {
     let second = world
         .post(
             "/v1/chat/completions",
-            &json!({ "model": MODEL, "messages": messages, "tools": [read_tool()] }),
+            &json!({ "model": AGENT_MODEL, "messages": messages, "tools": [read_tool()] }),
         )
         .await;
     assert_eq!(
@@ -680,7 +712,7 @@ async fn two_parallel_tool_calls_are_answered_in_one_request() {
 async fn a_client_that_hangs_up_interrupts_the_turn() {
     let world = World::new("cae-hangup").await;
     let body = json!({
-        "model": MODEL, "stream": true, "tools": [read_tool()],
+        "model": AGENT_MODEL, "stream": true, "tools": [read_tool()],
         "messages": [{ "role": "user", "content": "wait forever" }],
     })
     .to_string();
@@ -732,7 +764,7 @@ async fn a_session_holding_tool_calls_is_never_stopped_for_room() {
         let first = world
             .post(
                 "/v1/chat/completions",
-                &json!({ "model": MODEL, "messages": [user], "tools": [read_tool()] }),
+                &json!({ "model": AGENT_MODEL, "messages": [user], "tools": [read_tool()] }),
             )
             .await;
         assert_eq!(
@@ -743,7 +775,7 @@ async fn a_session_holding_tool_calls_is_never_stopped_for_room() {
     }
     let (user, message) = &held[0];
     let fourth = json!({
-        "model": MODEL, "tools": [read_tool()],
+        "model": AGENT_MODEL, "tools": [read_tool()],
         "messages": [{ "role": "user", "content": "a fourth conversation" }],
     });
     let answered = async {
@@ -754,7 +786,7 @@ async fn a_session_holding_tool_calls_is_never_stopped_for_room() {
         world
             .post(
                 "/v1/chat/completions",
-                &json!({ "model": MODEL, "messages": [user, assistant, answer], "tools": [read_tool()] }),
+                &json!({ "model": AGENT_MODEL, "messages": [user, assistant, answer], "tools": [read_tool()] }),
             )
             .await
     };
@@ -780,7 +812,7 @@ async fn a_request_waiting_for_room_is_refused_once_the_account_goes() {
         let first = world
             .post(
                 "/v1/chat/completions",
-                &json!({ "model": MODEL, "messages": [user], "tools": [read_tool()] }),
+                &json!({ "model": AGENT_MODEL, "messages": [user], "tools": [read_tool()] }),
             )
             .await;
         assert_eq!(
@@ -789,7 +821,7 @@ async fn a_request_waiting_for_room_is_refused_once_the_account_goes() {
         );
     }
     let fourth = json!({
-        "model": MODEL, "tools": [read_tool()],
+        "model": AGENT_MODEL, "tools": [read_tool()],
         "messages": [{ "role": "user", "content": "a fourth conversation" }],
     });
     let forgotten = async {
@@ -808,7 +840,7 @@ async fn a_request_waiting_for_room_is_refused_once_the_account_goes() {
 async fn a_client_that_stops_reading_does_not_hold_up_stopping() {
     let world = World::new("cae-stalled").await;
     let body = json!({
-        "model": MODEL, "max_tokens": 100, "stream": true,
+        "model": AGENT_MODEL, "max_tokens": 100, "stream": true,
         "tools": [{ "name": "read", "input_schema": { "type": "object" } }],
         "messages": [{ "role": "user", "content": "flood" }],
     })
@@ -848,7 +880,7 @@ async fn the_real_claude_code_answers_through_the_engine(program: PathBuf) {
     let first = world
         .post(
             "/v1/chat/completions",
-            &json!({ "model": MODEL, "messages": [{ "role": "system", "content": "HARNESS SYSTEM PROMPT" }, user], "tools": [echo] }),
+            &json!({ "model": AGENT_MODEL, "messages": [{ "role": "system", "content": "HARNESS SYSTEM PROMPT" }, user], "tools": [echo] }),
         )
         .await;
     println!("first: {first}");
@@ -885,7 +917,7 @@ async fn the_real_claude_code_answers_through_the_engine(program: PathBuf) {
     let second = world
         .post(
             "/v1/chat/completions",
-            &json!({ "model": MODEL, "messages": messages, "tools": [echo] }),
+            &json!({ "model": AGENT_MODEL, "messages": messages, "tools": [echo] }),
         )
         .await;
     println!("second: {second}");

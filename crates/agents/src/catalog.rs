@@ -1,9 +1,11 @@
 //! The curated catalog an agent is offered at connection and when it lists models.
 
+use std::collections::HashSet;
 use std::future::Future;
 
+use nsv_domain::endpoint::CLAUDE_AGENT_PREFIX;
 use nsv_domain::error::AppError;
-use nsv_domain::registry::{Agent, registry};
+use nsv_domain::registry::{Agent, ClaudeRoute, registry};
 use nsv_domain::wire::{AgentSetupInput, CatalogModel, Model, ModelMetadata};
 use serde_json::{Value, json};
 
@@ -12,9 +14,35 @@ use crate::json;
 
 const NO_MODELS: &str = "This profile has no available models.";
 
-/// The curated-catalog flow: the models an agent is offered from its profile's `models`. An
-/// agent with a curated catalog gets its vendor's own, or every model with `other_providers`;
-/// the others get every model `enrich` finds tool support and prices for on models.dev.
+/// The models an agent on `route` is offered: of a Claude model its profile serves both through
+/// Claude Agent (`agent/<model>`) and another Claude subscription (the plain id), only the
+/// route's id. A model served one way stays, so with one kind of Claude subscription every
+/// agent gets it.
+#[must_use]
+pub fn by_route(models: Vec<Model>, route: ClaudeRoute) -> Vec<Model> {
+    let ids: HashSet<String> = models.iter().map(|model| model.id.clone()).collect();
+    models
+        .into_iter()
+        .filter(|model| {
+            match model
+                .id
+                .strip_prefix(CLAUDE_AGENT_PREFIX)
+                .and_then(|rest| rest.strip_prefix('/'))
+            {
+                Some(plain) => route == ClaudeRoute::Agent || !ids.contains(plain),
+                None => {
+                    route == ClaudeRoute::Proxy
+                        || !ids.contains(&format!("{CLAUDE_AGENT_PREFIX}/{}", model.id))
+                }
+            }
+        })
+        .collect()
+}
+
+/// The curated-catalog flow: the models an agent is offered from its profile's `models`, by
+/// its Claude `route` ([`by_route`]). An agent with a curated catalog gets its vendor's own,
+/// or every model with `other_providers`; the others get every model `enrich` finds tool
+/// support and prices for on models.dev.
 ///
 /// # Errors
 /// A 400 when an agent without a curated catalog would get no model; `enrich`'s error.
@@ -22,12 +50,14 @@ pub async fn curated<F, Enriched>(
     agent: Agent,
     models: Vec<Model>,
     other_providers: bool,
+    route: ClaudeRoute,
     enrich: F,
 ) -> Result<Vec<CatalogModel>, AgentError>
 where
     F: FnOnce(Vec<Model>) -> Enriched,
     Enriched: Future<Output = Result<Vec<CatalogModel>, AppError>>,
 {
+    let models = by_route(models, route);
     if registry().curated(agent) {
         return Ok(models
             .into_iter()
@@ -84,7 +114,7 @@ where
         return Err(refused(NO_MODELS));
     }
     let other_providers = input.other_providers.unwrap_or(true);
-    let offered = curated(input.agent, models, other_providers, enrich).await?;
+    let offered = curated(input.agent, models, other_providers, input.route(), enrich).await?;
     // Only an agent with a native vendor can be left without models.
     if offered.is_empty() {
         return Err(refused(format!(
@@ -248,4 +278,53 @@ fn pi_model(model: &CatalogModel) -> Result<Value, AgentError> {
         ("maxTokens", m.output.into()),
         ("cost", Value::Object(cost)),
     ])))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn models(ids: &[&str]) -> Vec<Model> {
+        ids.iter()
+            .map(|id| Model {
+                id: (*id).to_owned(),
+                owned_by: Some("anthropic".to_owned()),
+            })
+            .collect()
+    }
+
+    fn ids(models: Vec<Model>) -> Vec<String> {
+        models.into_iter().map(|model| model.id).collect()
+    }
+
+    #[test]
+    fn each_claude_model_goes_one_way_and_falls_back_to_the_other() {
+        // Opus both ways, Haiku only through Claude Agent, Sonnet only through a sign-in, and
+        // an Anthropic API key's prefixed Opus.
+        let profile = models(&[
+            "agent/claude-opus-5-5",
+            "claude-opus-5-5",
+            "agent/claude-haiku-5-5",
+            "claude-sonnet-5-5",
+            "anthropic/claude-opus-5-5",
+        ]);
+        assert_eq!(
+            ids(by_route(profile.clone(), ClaudeRoute::Agent)),
+            [
+                "agent/claude-opus-5-5",
+                "agent/claude-haiku-5-5",
+                "claude-sonnet-5-5",
+                "anthropic/claude-opus-5-5",
+            ]
+        );
+        assert_eq!(
+            ids(by_route(profile, ClaudeRoute::Proxy)),
+            [
+                "claude-opus-5-5",
+                "agent/claude-haiku-5-5",
+                "claude-sonnet-5-5",
+                "anthropic/claude-opus-5-5",
+            ]
+        );
+    }
 }
