@@ -1,25 +1,31 @@
-# Screenshot capture notes
+# README media notes
 
-The README screenshots show the real React interface and the TypeScript server running
-with isolated sample data from [scripts/preview.ts](https://github.com/samuelfarkas/nonstopvibin/blob/caeab18/scripts/preview.ts),
-which left with the TypeScript server.
-No real credentials or provider accounts were used.
+The README screenshots and video show the real React interface, built from source
+`49625f3` (0.3.1 and the T3 Code usage hub) with `bun run build:client`. A small local
+stand-in for the management API served that build with invented data, because the Rust
+daemon has no sample-data mode. No real credentials, provider accounts or requests
+were used. Every account, email address and organization name is fictional.
 
-- `subscriptions.png`: account pools, remaining quotas, and reset times.
-- `activity.png`: seven days of sample request history and token usage.
-- `connect.png`: Codex configuration completed in an isolated agent home, with
-  the launch command displayed. Codex was not launched.
+- `subscriptions.png`: the Work profile's remaining limits, reset times and banked
+  resets for Claude, Codex and OpenCode Go.
+- `activity.png`: seven days of simulated requests, tokens, failures and estimated
+  API value.
+- `connect.png`: Codex shown as connected to the Work profile, with its launch command.
+  No agent configuration was written and Codex was not launched.
+- `quota-popup.png`: the menu-bar quota popup (`?view=tray`) at its real width.
+- `banner.png`: the README header, the app's icon and wordmark styles rendered in
+  Chromium.
+- `nonstopvibin.mp4` and `nonstopvibin-preview.webp`: the 20-second launch video
+  and the looping README preview cut from its first 8 seconds. The video was
+  built with the `/brag-slim` skill from the same interface and data. Its music and
+  sound effects were synthesised for it.
 
-Captured September 14, 2026 at 2880 × 1620 from source
-`bbc1e0ca4e82f083795b2cd110a8033ef1e204df`. The source build passed before capture.
-An ignored preview copy used ports 4521/4522 and distinct sample model IDs for
-Claude and Codex to demonstrate provider selection.
+Captured December 3, 2026 in Chromium at a 1440 × 810 viewport with 2× scale
+(2880 × 1620); the popup at 386 × 640 with 2× scale. These are browser captures, not
+captures of the app window or tray. Live inference, quota retrieval, reset redemption
+and menu-bar behaviour are outside their scope.
 
-These are browser preview captures, not captures of the app window. Live
-inference, quota retrieval, reset redemption, and menu-bar behavior are outside
-their scope.
-
-The Rust daemon has no sample-data simulator, so `bun run preview` no longer
-exists. To refresh the captures, run the app with a separate
-`NONSTOPVIBIN_DATA_DIR` and synthetic accounts, open the session link in an
-isolated browser, and capture each view at a 1440 × 810 viewport with 2× scale.
+To refresh them, build the interface, serve `dist/client` with fixed answers for the
+routes it reads (`GET /api/state`, `/api/profiles/:id/usage`, `/models`, `/key`,
+`/usage-hub` and `/agent-setup`, typed by `src/shared/api.ts`), open it with any
+`#session=` fragment, and capture each view at the sizes above.
