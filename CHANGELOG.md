@@ -11,6 +11,15 @@
   the five provider calls T3 Code makes with the app's own headers, and never starts
   a core. See [Show limits in T3 Code](README.md#show-limits-in-t3-code).
 
+### Changed
+
+- Updated the CLIProxyAPI core from 8.1.0 to 8.1.13, with reviewed archive and
+  binary hashes for all four targets. Installed apps offer it in **Settings → Proxy
+  core**. It brings upstream's Antigravity, Gemini and Kimi streaming and
+  translation fixes, current Claude request headers, and atomic writes of
+  credential files. An account that is enabled again no longer shows as
+  unavailable.
+
 ### Fixed
 
 - T3 Code shows when a Claude rate limit resets, and can resume the thread then,

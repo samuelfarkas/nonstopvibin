@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use nsv_accounts::fetch::{Outside, Request};
-use nsv_core::binary::Sha256Digest;
+use nsv_core::binary::{Sha256Digest, bundled_pin};
 use nsv_core::install::Releases;
 use nsv_core::pool::BoxFuture;
 use nsv_domain::error::AppError;
@@ -28,11 +28,20 @@ pub(crate) fn now() -> i64 {
 /// The cases of `tests/golden/<area>.json`.
 pub(crate) fn golden(area: &str) -> Vec<Value> {
     let path = Path::new(REPOSITORY).join(format!("tests/golden/{area}.json"));
-    // The goldens were recorded at version 0.2.0; `/state` reports the workspace version.
-    let text = std::fs::read_to_string(path).unwrap().replace(
-        r#""version":"0.2.0""#,
-        concat!(r#""version":""#, env!("CARGO_PKG_VERSION"), '"'),
-    );
+    // The goldens were recorded at version 0.2.0 with CLIProxyAPI 8.1.0; `/state` reports the
+    // workspace version and the pinned core.
+    let core = &bundled_pin().unwrap().version;
+    let text = std::fs::read_to_string(path)
+        .unwrap()
+        .replace(
+            r#""version":"0.2.0""#,
+            concat!(r#""version":""#, env!("CARGO_PKG_VERSION"), '"'),
+        )
+        .replace(
+            r#""coreVersion":"8.1.0""#,
+            &format!(r#""coreVersion":"{core}""#),
+        )
+        .replace(r#""bundled":"8.1.0""#, &format!(r#""bundled":"{core}""#));
     serde_json::from_str(&text).unwrap()
 }
 
