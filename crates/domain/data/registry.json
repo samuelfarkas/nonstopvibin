@@ -5,6 +5,23 @@
       "catalog": "anthropic",
       "nativeAgent": "claude"
     },
+    "claude": {
+      "label": "Claude",
+      "catalog": "anthropic",
+      "nativeAgent": "claude",
+      "hosts": [
+        "claude.ai",
+        "console.anthropic.com",
+        "platform.claude.com"
+      ],
+      "credentialFile": true,
+      "signIn": {
+        "core": "anthropic"
+      },
+      "bankedResets": true,
+      "organizations": true,
+      "reconnect": true
+    },
     "codex": {
       "label": "Codex",
       "catalog": "openai",
@@ -14,7 +31,7 @@
         "chatgpt.com"
       ],
       "credentialFile": true,
-      "signIn": true,
+      "signIn": {},
       "bankedResets": true
     },
     "antigravity": {
@@ -23,7 +40,7 @@
         "accounts.google.com"
       ],
       "credentialFile": true,
-      "signIn": true
+      "signIn": {}
     },
     "kimi": {
       "label": "Kimi Code",
@@ -34,7 +51,7 @@
         "kimi.com"
       ],
       "credentialFile": true,
-      "signIn": true
+      "signIn": {}
     },
     "xai": {
       "label": "Grok",
@@ -45,7 +62,7 @@
         "accounts.xai.com"
       ],
       "credentialFile": true,
-      "signIn": true
+      "signIn": {}
     },
     "opencode-go": {
       "label": "OpenCode Go",
