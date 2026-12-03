@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-03
+
 ### Added
 
 - T3 Code can show a profile's subscription limits. Each profile serves a
@@ -265,6 +267,7 @@ Release candidate only; it was never tagged or published. Its changes first ship
 - Added macOS DMG and Linux AppImage/deb packaging. macOS builds are unsigned and
   not notarized.
 
-[Unreleased]: https://github.com/samuelfarkas/nonstopvibin/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/samuelfarkas/nonstopvibin/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/samuelfarkas/nonstopvibin/releases/tag/v0.3.2
 [0.3.1]: https://github.com/samuelfarkas/nonstopvibin/releases/tag/v0.3.1
 [0.3.0]: https://github.com/samuelfarkas/nonstopvibin/releases/tag/v0.3.0
