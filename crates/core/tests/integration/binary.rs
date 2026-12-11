@@ -17,15 +17,15 @@ fn message(result: Result<(), CoreError>) -> (String, u16) {
 #[test]
 fn the_bundled_pin_is_the_reviewed_release() {
     let pin = bundled_pin().unwrap();
-    assert_eq!(pin.version.to_string(), "8.1.13");
+    assert_eq!(pin.version.to_string(), "8.1.21");
     assert_eq!(pin.min_app, None);
     assert_eq!(
         pin.checksums.get(CoreTarget::LinuxX64).to_string(),
-        "27b21577cc3b25b594a2b028d2e96b0f299b5e40e1d9722dff5a1cb7d0035ee8"
+        "a232aaf57e6cd591c66227c0b18c40e49eaba6dd65a9a50861a651cbec35f3b3"
     );
     assert_eq!(
         pin.binaries.get(CoreTarget::DarwinArm64).to_string(),
-        "b4ce3a39a416a396840208bbac27130b69cf83745e85eb1735ca6fe01e569249"
+        "381f774a6d05eaf4d7f4fa2c316e1bb1e0ba666ebac1c97d40466d5172177b3d"
     );
 }
 

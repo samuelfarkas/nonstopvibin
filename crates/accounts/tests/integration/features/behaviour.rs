@@ -4,7 +4,7 @@
 use std::future::{Future, ready};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use nsv_accounts::api_accounts::api_account;
 use nsv_accounts::catalog::{CatalogError, ModelCatalog};
@@ -16,6 +16,7 @@ use nsv_domain::error::AppError;
 use nsv_domain::id::{AccountId, ProfileId};
 use nsv_domain::registry::{Protocol, RetentionDays};
 use nsv_domain::secret::ApiKey;
+use nsv_domain::time::{epoch_ms, iso_string};
 use nsv_domain::wire::{
     Account, ApiAccount, ApiAccountInput, Cost, Model, PricingTokens, Quota, QuotaStatus,
     ResetResult, UsageRecord,
@@ -225,37 +226,38 @@ async fn period_totals_follow_new_rows_shorter_periods_retention_and_new_rates()
         let totals = history.pricing.totals.unwrap();
         (totals.requests, totals.usd.0, history.summary.input_tokens)
     };
+    // The store prunes against the wall clock, not the pricing clock.
+    let wall_now = epoch_ms(SystemTime::now());
+    let days_ago = |days: i64| iso_string(wall_now - days * 86_400_000);
+    let period_start = days_ago(25);
+    let shorter_start = days_ago(15);
     add(
         &store,
         vec![
-            usage(&owner, "a", "2026-11-10T00:00:00.000Z", 1_000_000),
-            usage(&owner, "b", "2026-11-20T00:00:00.000Z", 2_000_000),
-            usage(&other, "c", "2026-11-20T00:00:00.000Z", 50_000_000),
+            usage(&owner, "a", &days_ago(20), 1_000_000),
+            usage(&owner, "b", &days_ago(10), 2_000_000),
+            usage(&other, "c", &days_ago(10), 50_000_000),
         ],
     )
     .await;
     assert_eq!(
-        total("2026-11-01T00:00:00.000Z").await,
+        total(&period_start).await,
         (2, 3.0, 3_000_000),
         "another profile's rows stay out"
     );
-    add(
-        &store,
-        vec![usage(&owner, "d", "2026-11-21T00:00:00.000Z", 4_000_000)],
-    )
-    .await;
+    add(&store, vec![usage(&owner, "d", &days_ago(9), 4_000_000)]).await;
     assert_eq!(
-        total("2026-11-01T00:00:00.000Z").await,
+        total(&period_start).await,
         (3, 7.0, 7_000_000),
         "new rows add"
     );
     assert_eq!(
-        total("2026-11-15T00:00:00.000Z").await,
+        total(&shorter_start).await,
         (2, 6.0, 6_000_000),
         "a later start subtracts"
     );
     assert_eq!(
-        total("2026-11-01T00:00:00.000Z").await,
+        total(&period_start).await,
         (3, 7.0, 7_000_000),
         "an earlier start rebuilds"
     );

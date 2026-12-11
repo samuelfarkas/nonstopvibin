@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the bundled CLIProxyAPI core to 8.1.21. Installed apps can update it
+  from **Settings → Proxy core** without a new app release.
+
 ## [0.3.2] - 2026-12-03
 
 ### Added

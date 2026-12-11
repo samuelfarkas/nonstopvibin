@@ -223,6 +223,8 @@ cooldowns, sign-in ports or rate-limit responses the app relies on, and needs no
 `minApp`. Claude credential files gain `organization_type` and `rate_limit_tier`,
 and the core now writes credential files through a temporary `.<name>.tmp-*` file,
 which the app's import ignores.
+The [8.1.21 upgrade](https://github.com/router-for-me/CLIProxyAPI/compare/v8.1.13...v8.1.21)
+updates the core without changing NonstopVibin's minimum app version.
 App startup upgrades existing owned Pi connections; reload Pi to remove older
 tool-change fallbacks. Core installation replaces the binary for the next process
 start; restart NonstopVibin to replace any running profile cores.
