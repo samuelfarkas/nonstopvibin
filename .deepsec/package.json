@@ -19,7 +19,7 @@
     "audit": "bun audit --audit-level=high"
   },
   "overrides": {
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "7.1.2",
     "minimatch": "11.0.9",
     "tar": "8.0.2",
     "ws": "8.23.0",
