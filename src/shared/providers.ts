@@ -1,4 +1,5 @@
 import { agents, type Agent } from "./agents.ts";
+import type { ClaudeRoute } from "./generated/domain/ClaudeRoute.ts";
 import type { Protocol } from "./generated/domain/Protocol.ts";
 
 export type { Protocol };
@@ -60,6 +61,15 @@ export type ProviderEntry = ProviderFields &
   );
 // One entry per provider. Key order is the order of the app's pickers.
 export const providers = {
+  // The user's own signed-in Claude Code serves the subscription: no sign-in through the
+  // core, and no API key the user enters.
+  "claude-agent": {
+    label: "Claude Agent",
+    visible: true,
+    icon: "claude",
+    catalog: "anthropic",
+    nativeAgent: "claude",
+  },
   claude: {
     label: "Claude",
     visible: true,
@@ -226,15 +236,43 @@ export function nativeAgent(owner: string | undefined): Agent | undefined {
   );
   return id && providerEntry(id).nativeAgent;
 }
+// What a Claude Agent account's models are called in the core and to agents
+// (CLAUDE_AGENT_PREFIX in crates/domain/src/endpoint.rs).
+const claudeAgentPrefix = "agent/";
+/** A route chooses where Claude models come from: Claude Agent's `agent/<model>`
+    ids, or the plain Claude ids of Claude sign-ins and unprefixed Anthropic API keys.
+    While its source serves any, the other source's Claude models are left out;
+    otherwise every model stays (`by_route` in crates/agents/src/catalog.rs). */
+export function byRoute<T extends { id: string; owned_by?: string }>(
+  models: T[],
+  route: ClaudeRoute,
+): T[] {
+  const agent = ({ id }: T) => id.startsWith(claudeAgentPrefix);
+  const plain = ({ id, owned_by }: T) =>
+    !id.includes("/") && nativeAgent(owned_by) === "claude";
+  const [chosen, other] = route === "agent" ? [agent, plain] : [plain, agent];
+  return models.some(chosen) ? models.filter((model) => !other(model)) : models;
+}
+/** Whether the route choice changes anything: Claude models come from both sources. */
+export function servedBothWays<T extends { id: string; owned_by?: string }>(
+  models: T[],
+): boolean {
+  return (
+    byRoute(models, "agent").length !== models.length &&
+    byRoute(models, "proxy").length !== models.length
+  );
+}
 // Claude Code and Codex default to their own vendor's models; other
 // providers are opt-in because CLIProxyAPI has to translate between them.
-export function modelsFor<T extends { owned_by?: string }>(
+export function modelsFor<T extends { id: string; owned_by?: string }>(
   agent: Agent,
   models: T[],
   otherProviders: boolean,
+  route: ClaudeRoute,
 ): T[] {
-  if (!agents[agent].native || otherProviders) return models;
-  return models.filter(({ owned_by }) => nativeAgent(owned_by) === agent);
+  const routed = byRoute(models, route);
+  if (!agents[agent].native || otherProviders) return routed;
+  return routed.filter(({ owned_by }) => nativeAgent(owned_by) === agent);
 }
 // The core names generated compatible providers "openai-compatible-<hash>".
 export function providerLabel(provider: string): string {

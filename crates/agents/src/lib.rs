@@ -20,7 +20,9 @@ mod pi_controls;
 mod setup;
 mod socket;
 
-pub use catalog::{CatalogAnswer, connection_models, curated, gateway_catalog};
+pub use catalog::{
+    CatalogAnswer, by_route, claude_agent_id, connection_models, curated, gateway_catalog,
+};
 pub use connection::agent_environment;
 pub use error::AgentError;
 pub use manifest::{
