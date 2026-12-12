@@ -225,6 +225,9 @@ and the core now writes credential files through a temporary `.<name>.tmp-*` fil
 which the app's import ignores.
 The [8.1.21 upgrade](https://github.com/router-for-me/CLIProxyAPI/compare/v8.1.13...v8.1.21)
 updates the core without changing NonstopVibin's minimum app version.
+The [8.1.23 upgrade](https://github.com/router-for-me/CLIProxyAPI/compare/v8.1.21...v8.1.23)
+also keeps the same minimum app version. GPT-6.3 Astra is supplied by the live
+Codex catalogs, not the 8.1.23 embedded catalog.
 App startup upgrades existing owned Pi connections; reload Pi to remove older
 tool-change fallbacks. Core installation replaces the binary for the next process
 start; restart NonstopVibin to replace any running profile cores.

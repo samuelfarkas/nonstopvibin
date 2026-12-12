@@ -4,8 +4,9 @@
 
 ### Changed
 
-- Updated the bundled CLIProxyAPI core to 8.1.21. Installed apps can update it
-  from **Settings → Proxy core** without a new app release.
+- Updated the bundled CLIProxyAPI core to 8.1.23. Installed apps can update it
+  from **Settings → Proxy core** without a new app release. GPT‑6.3 Astra is
+  available to eligible Codex subscriptions through the upstream live catalog.
 
 ## [0.3.2] - 2026-12-03
 
