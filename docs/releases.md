@@ -225,6 +225,10 @@ and the core now writes credential files through a temporary `.<name>.tmp-*` fil
 which the app's import ignores.
 The [8.1.21 upgrade](https://github.com/router-for-me/CLIProxyAPI/compare/v8.1.13...v8.1.21)
 updates the core without changing NonstopVibin's minimum app version.
+The [8.1.35 upgrade](https://github.com/router-for-me/CLIProxyAPI/compare/v8.1.21...v8.1.35)
+keeps the existing management routes and the default HTTP 429 response when all
+credentials are cooling down. The new plugin routes remain disabled. No `minApp`
+change is needed.
 App startup upgrades existing owned Pi connections; reload Pi to remove older
 tool-change fallbacks. Core installation replaces the binary for the next process
 start; restart NonstopVibin to replace any running profile cores.
