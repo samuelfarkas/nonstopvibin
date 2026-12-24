@@ -12,7 +12,7 @@ use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use nsv_domain::endpoint::{OPENCODE_SESSION_HEADER, PROFILE_HEADER};
 use nsv_domain::random::request_uuid;
 
-use crate::route::{AGENT_HEADER, joined};
+use crate::route::{AGENT_HEADER, OPTIONS_HEADER, joined};
 
 const SESSION: HeaderName = HeaderName::from_static(OPENCODE_SESSION_HEADER);
 /// The caller's session, first header present wins; it keeps Go prompt caching per session.
@@ -25,7 +25,7 @@ const SESSION_SOURCES: [HeaderName; 4] = [
 pub(crate) const PROFILE: HeaderName = HeaderName::from_static(PROFILE_HEADER);
 
 /// Agent credentials, browser and proxy headers the core never sees.
-const DROPPED_REQUEST: [HeaderName; 13] = [
+const DROPPED_REQUEST: [HeaderName; 14] = [
     header::HOST,
     header::AUTHORIZATION,
     HeaderName::from_static("x-api-key"),
@@ -39,6 +39,7 @@ const DROPPED_REQUEST: [HeaderName; 13] = [
     HeaderName::from_static("x-forwarded-proto"),
     header::PROXY_AUTHORIZATION,
     AGENT_HEADER,
+    OPTIONS_HEADER,
 ];
 const DROPPED_RESPONSE: [HeaderName; 2] = [header::ACCESS_CONTROL_ALLOW_ORIGIN, header::SET_COOKIE];
 const HOP_BY_HOP: [HeaderName; 8] = [

@@ -98,6 +98,15 @@ The fixture's own profile UUIDs (api area) and the agents area's fixed profile
 - Bun- or Node-specific error texts (the `--bogus` parse error, `ENOENT`) are
   recorded as they are, but they are not behaviour to match.
 
+## Changed by hand since recording
+
+Behaviour the Rust server changed on purpose is edited into the files, case by case:
+
+- Codex connections offered other providers tag their catalog request too, so the gateway
+  can curate it by the connection's Claude route: their generated TOML in `agents.json`
+  and `api.json` (files and manifests) carries
+  `http_headers = { "x-nonstopvibin-agent" = "codex", "x-nonstopvibin-catalog" = "others" }`.
+
 ## Gitleaks
 
 Every secret is low-entropy and synthetic (`nv_` + 43 × one letter,

@@ -1,5 +1,10 @@
 {
   "providers": {
+    "claude-agent": {
+      "label": "Claude Agent",
+      "catalog": "anthropic",
+      "nativeAgent": "claude"
+    },
     "claude": {
       "label": "Claude",
       "catalog": "anthropic",
@@ -109,23 +114,27 @@
     "claude": {
       "title": "Claude Code",
       "project": true,
-      "native": "Claude"
+      "native": "Claude",
+      "claudeRoute": "proxy"
     },
     "codex": {
       "title": "Codex",
       "project": false,
       "native": "OpenAI",
-      "catalog": "header"
+      "catalog": "header",
+      "claudeRoute": "agent"
     },
     "pi": {
       "title": "pi",
       "project": false,
-      "catalog": "query"
+      "catalog": "query",
+      "claudeRoute": "agent"
     },
     "opencode": {
       "title": "OpenCode",
       "project": false,
-      "catalog": "query"
+      "catalog": "query",
+      "claudeRoute": "agent"
     }
   },
   "limits": {

@@ -4,6 +4,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
+use nsv_domain::endpoint::CLAUDE_AGENT_PREFIX;
 use nsv_domain::error::AppError;
 use nsv_domain::id::{AccountId, InvalidId};
 use nsv_domain::js;
@@ -129,6 +130,21 @@ pub async fn api_account(
     if models.is_empty() {
         return Err(AppError::new(
             "No models were found. Enter the model IDs your provider supports.",
+            400,
+        )
+        .into());
+    }
+    // Without a prefix the core would list these under Claude Agent's own names.
+    if input.prefix.is_empty()
+        && models.iter().any(|model| {
+            model
+                .id
+                .strip_prefix(CLAUDE_AGENT_PREFIX)
+                .is_some_and(|rest| rest.starts_with('/'))
+        })
+    {
+        return Err(AppError::new(
+            "Set a model prefix: model IDs starting with agent/ are Claude Agent's.",
             400,
         )
         .into());

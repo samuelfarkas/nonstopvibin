@@ -1,10 +1,16 @@
 import { useEffect, useState } from "react";
 import { Check, FolderOpen, LoaderCircle } from "lucide-react";
 import type { AgentSetup, Model, ProfileState } from "../shared/types.ts";
+import type { ClaudeRoute } from "../shared/generated/domain/ClaudeRoute.ts";
 import { agents, type Agent } from "../shared/agents.ts";
 import { api, desktop } from "./api.ts";
 import { messageOf, useAction } from "./action.ts";
-import { modelsFor } from "../shared/providers.ts";
+import {
+  byRoute,
+  modelsFor,
+  nativeAgent,
+  servedBothWays,
+} from "../shared/providers.ts";
 import { CopyButton, Select, useKeepDraft } from "./controls.tsx";
 
 export function QuickSetup({
@@ -25,7 +31,8 @@ export function QuickSetup({
   const [selectedProject, setSelectedProject] = useState<{ path: string }>();
   const [disconnected, setDisconnected] = useState(false);
   const [otherProviders, setOtherProviders] = useState(false);
-  const { title, project, native } = agents[agent];
+  const { title, project, native, claudeRoute: defaultRoute } = agents[agent];
+  const [claudeRoute, setClaudeRoute] = useState<ClaudeRoute>(defaultRoute);
   const chooses = native !== undefined;
   useEffect(() => {
     if (selectedProject?.path === "") return;
@@ -37,6 +44,7 @@ export function QuickSetup({
       .then((result) => {
         if (cancelled) return;
         setSetup(result);
+        setClaudeRoute(result?.claudeRoute ?? defaultRoute);
         if (result) {
           setProjects(result.projects ?? []);
           setProjectDirectory(result.projectDirectory ?? "");
@@ -53,14 +61,23 @@ export function QuickSetup({
     return () => {
       cancelled = true;
     };
-  }, [profile.id, agent, selectedProject, setError]);
-  const offered = modelsFor(agent, models, otherProviders);
-  const otherCount = models.length - modelsFor(agent, models, false).length;
+  }, [profile.id, agent, defaultRoute, selectedProject, setError]);
+  const offered = modelsFor(agent, models, otherProviders, claudeRoute);
+  const otherCount =
+    byRoute(models, claudeRoute).length -
+    modelsFor(agent, models, false, claudeRoute).length;
+  // The route matters only when Claude models come from both sources, and to an
+  // agent that is offered Claude models.
+  const choosesRoute =
+    servedBothWays(models) &&
+    offered.some((model) => nativeAgent(model.owned_by) === "claude");
+  const savedRoute = setup?.claudeRoute ?? defaultRoute;
   // An agent without a live catalog keeps the list written at connection,
   // which can drift from the profile's models.
   const modelsChanged = Boolean(
     setup &&
     ((chooses && (setup.otherProviders ?? true) !== otherProviders) ||
+      (choosesRoute && savedRoute !== claudeRoute) ||
       (!agents[agent].catalog &&
         (setup.models.length !== offered.length ||
           offered.some((model) => !setup.models.includes(model.id))))),
@@ -72,12 +89,15 @@ export function QuickSetup({
       disconnected ||
       (chooses &&
         otherProviders !== (setup ? (setup.otherProviders ?? true) : false)) ||
+      (choosesRoute && claudeRoute !== savedRoute) ||
       projectDirectory !== (setup?.projectDirectory ?? ""),
   );
   // pi and OpenCode need models.dev limits and prices; the rest are left out.
   const leftOut =
     setup && !chooses
-      ? models.filter((model) => !setup.models.includes(model.id))
+      ? byRoute(models, claudeRoute).filter(
+          (model) => !setup.models.includes(model.id),
+        )
       : [];
   async function changeSetup(remove = false) {
     await run(async () => {
@@ -100,6 +120,7 @@ export function QuickSetup({
           setProjectDirectory("");
         }
         setSetup(null);
+        setClaudeRoute(defaultRoute);
         setDisconnected(true);
       } else {
         const result = await api("POST /profiles/:profileId/agent-setup", {
@@ -108,6 +129,10 @@ export function QuickSetup({
             agent,
             ...(project && { projectDirectory }),
             ...(chooses && { otherProviders }),
+            // A saved choice survives while the other source is away.
+            ...((choosesRoute || setup?.claudeRoute) && {
+              claudeRoute: choosesRoute ? claudeRoute : setup?.claudeRoute,
+            }),
           },
         });
         setSetup(result);
@@ -160,6 +185,7 @@ export function QuickSetup({
                     disabled={loading || busy}
                     onClick={() => {
                       setSelectedProject({ path: "" });
+                      setClaudeRoute(defaultRoute);
                       setSetup(null);
                       setProjectDirectory("");
                       setError("");
@@ -226,6 +252,31 @@ export function QuickSetup({
             checked={otherProviders}
             disabled={loading || busy}
             onChange={(event) => setOtherProviders(event.target.checked)}
+          />
+        </div>
+      )}
+      {choosesRoute && (
+        <div className="setup-option">
+          <div>
+            <label htmlFor="claude-route">Claude models go through</label>
+            <p>
+              {claudeRoute === "agent"
+                ? "Claude Agent: your own signed-in Claude Code sends them."
+                : agent === "claude"
+                  ? "Your Claude sign-in, sent as Claude Code itself."
+                  : "Your Claude sign-in: the proxy sends them as Claude Code, which carries more account risk."}{" "}
+              A limit reached on one route is not covered by the other.
+            </p>
+          </div>
+          <Select<ClaudeRoute>
+            id="claude-route"
+            value={claudeRoute}
+            disabled={loading || busy}
+            onValueChange={setClaudeRoute}
+            options={[
+              { value: "agent", label: "Claude Agent" },
+              { value: "proxy", label: "Claude sign-in" },
+            ]}
           />
         </div>
       )}

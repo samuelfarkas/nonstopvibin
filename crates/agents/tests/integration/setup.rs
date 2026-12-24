@@ -71,6 +71,7 @@ impl Fixture {
             project_directory: (agent == Agent::Claude)
                 .then(|| project.to_string_lossy().into_owned()),
             other_providers: None,
+            claude_route: None,
         }
     }
 

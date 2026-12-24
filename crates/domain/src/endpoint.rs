@@ -37,6 +37,16 @@ pub fn profile_base(port: u16, slug: &str) -> String {
     format!("{}{}", loopback_origin(port), profile_path(slug))
 }
 
+/// The prefix of the Claude Agent engine's routes, `/claude-agent/<profile id>`.
+pub const CLAUDE_AGENT_ROUTES: &str = "/claude-agent/";
+
+/// The Anthropic base URL at which a profile's core reaches its Claude Agent engine on the
+/// daemon's `port`; the core adds `/v1`.
+#[must_use]
+pub fn claude_agent_base(port: u16, profile: &ProfileId) -> String {
+    format!("{}{CLAUDE_AGENT_ROUTES}{profile}", loopback_origin(port))
+}
+
 /// The OpenAI-style base URL of one profile on the gateway.
 #[must_use]
 pub fn profile_endpoint(port: u16, slug: &str) -> String {
@@ -46,6 +56,16 @@ pub fn profile_endpoint(port: u16, slug: &str) -> String {
 /// `catalogRequest.query`: how generated pi and `OpenCode` code asks `GET /v1/models` for its
 /// curated catalog.
 pub const CATALOG_QUERY: &str = "nonstopvibin";
+/// The catalog option that names the agent's Claude route (`claude=agent|proxy`).
+pub const CATALOG_ROUTE: &str = "claude";
+/// The catalog option that offers other providers' models too.
+pub const CATALOG_OTHERS: &str = "others";
+/// Where an agent that asks for its catalog by header puts the options (a query string); one
+/// that asks by query puts them in that query.
+pub const CATALOG_OPTIONS_HEADER: &str = "x-nonstopvibin-catalog";
+/// What a Claude Agent account's models are called in its core and to agents: `agent/<model>`
+/// reaches only Claude Agent, and a plain Claude model id only the other Claude subscriptions.
+pub const CLAUDE_AGENT_PREFIX: &str = "agent";
 /// `catalogRequest.header`: how Codex asks for its curated catalog.
 pub const CATALOG_HEADER: &str = "x-nonstopvibin-agent";
 /// The response header that names the profile a catalog answer belongs to.

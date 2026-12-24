@@ -56,6 +56,7 @@ impl Instance {
             agent: Agent::Codex,
             project_directory: None,
             other_providers: None,
+            claude_route: None,
         };
         let installed = setup
             .install(&self.profile, input, vec!["m".to_owned()])

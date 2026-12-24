@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use nsv_domain::endpoint::CLAUDE_AGENT_PREFIX;
 use nsv_domain::error::AppError;
 use nsv_domain::id::ProfileId;
 use nsv_domain::js;
@@ -231,13 +232,20 @@ pub fn enrich_models(
         .map(|model| {
             let mut routes = HashSet::new();
             for account in accounts.iter().filter(|account| !account.disabled) {
+                // The core lists Claude Agent's models under `agent/` whatever the account
+                // recorded: accounts connected before the prefix existed recorded none.
+                let prefix = if account.provider == Provider::ClaudeAgent {
+                    CLAUDE_AGENT_PREFIX
+                } else {
+                    account.prefix.as_str()
+                };
                 for upstream in &account.models {
-                    let matches = if account.prefix.is_empty() {
+                    let matches = if prefix.is_empty() {
                         model.id == upstream.id
                     } else {
                         model
                             .id
-                            .strip_prefix(account.prefix.as_str())
+                            .strip_prefix(prefix)
                             .and_then(|rest| rest.strip_prefix('/'))
                             == Some(upstream.id.as_str())
                     };
