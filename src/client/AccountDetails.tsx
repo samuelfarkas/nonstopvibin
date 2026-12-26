@@ -2,7 +2,11 @@ import { useState } from "react";
 import { Clock3, Pause, Play, RefreshCw } from "lucide-react";
 import type { Account, AppState, ProfileState } from "../shared/types.ts";
 import type { AccountPatch } from "../shared/api.ts";
-import { providerEntry } from "../shared/providers.ts";
+import {
+  hasOrganizations,
+  isOAuthProvider,
+  providerEntry,
+} from "../shared/providers.ts";
 import { nameLength, priorityLimit } from "../shared/vocabulary.ts";
 import { api } from "./api.ts";
 import { useAction } from "./action.ts";
@@ -48,19 +52,20 @@ export function AccountDetails({
       description={`Managed inside ${profile.name}.`}
     >
       <AccountSummary account={account} />
-      {providerEntry(account.provider)?.reconnect &&
-        account.kind === "oauth" && (
-          <div className="subscription-reconnect">
-            <button className="button" onClick={onReconnect} disabled={busy}>
-              <RefreshCw size={14} aria-hidden="true" /> Reconnect subscription
-            </button>
-            <p className="field-note">
-              {account.status === "Reconnect needed"
-                ? "The provider no longer accepts this connection’s sign-in. Reconnect to restore it."
-                : "Sign in again to this organization while keeping this connection’s history and settings."}
-            </p>
-          </div>
-        )}
+      {isOAuthProvider(account.provider) && account.kind === "oauth" && (
+        <div className="subscription-reconnect">
+          <button className="button" onClick={onReconnect} disabled={busy}>
+            <RefreshCw size={14} aria-hidden="true" /> Reconnect subscription
+          </button>
+          <p className="field-note">
+            {account.status === "Reconnect needed"
+              ? "The provider no longer accepts this connection’s sign-in. Reconnect to restore it."
+              : hasOrganizations(account.provider)
+                ? "Sign in again to this organization while keeping this connection’s history and settings."
+                : "Sign in again with the same account to renew this connection."}
+          </p>
+        </div>
+      )}
       {account.organizationUuid && (
         <details>
           <summary>Organization details</summary>
