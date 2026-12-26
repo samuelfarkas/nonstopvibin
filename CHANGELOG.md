@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Codex subscriptions have **Reconnect subscription** in their details, as Claude
+  subscriptions do. Signing in with the same account renews the expired sign-in.
+
 ### Changed
 
 - Updated the bundled CLIProxyAPI core to 8.1.35. Installed apps can update it

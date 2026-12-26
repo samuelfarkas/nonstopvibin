@@ -65,8 +65,10 @@ export function AddSubscription({
     profiles.find((p) => p.id === destinationId) ?? initialProfile;
   const [reconnectId, setReconnectId] = useState(reconnectAccount?.id);
   const reconnectTarget = profile.accounts.find((a) => a.id === reconnectId);
-  const [organizationsOnly, setOrganizationsOnly] =
-    useState(!!reconnectAccount);
+  const [organizationsOnly, setOrganizationsOnly] = useState(
+    !!reconnectAccount && hasOrganizations(reconnectAccount.provider),
+  );
+  const signInOnly = organizationsOnly || !!reconnectTarget;
   const organizationAccounts = organizationsOnly
     ? profile.accounts.filter(
         (a) => hasOrganizations(a.provider) && a.kind === "oauth",
@@ -75,7 +77,7 @@ export function AddSubscription({
   const [review, setReview] = useState<OAuthReview>();
   const [verificationFailed, setVerificationFailed] = useState(false);
   const [selectedTab, setTab] = useState<"oauth" | "api" | "import">("oauth");
-  const tab = organizationsOnly ? "oauth" : selectedTab;
+  const tab = signInOnly ? "oauth" : selectedTab;
   const { busy, error, setError, run: runAction } = useAction();
   const run = (action: () => Promise<void>) =>
     runAction(action, "Could not connect subscription.");
@@ -213,7 +215,14 @@ export function AddSubscription({
     const next = await api("POST /profiles/:profileId/oauth", {
       params: { profileId: profile.id },
       // JSON.stringify drops undefined, so a fresh connection sends no target.
-      body: { provider, reconnectAccountId: reconnectTarget?.id },
+      // Without organizations the core names the credential after the account, so
+      // signing in again overwrites it and the server takes no target.
+      body: {
+        provider,
+        reconnectAccountId: hasOrganizations(provider)
+          ? reconnectTarget?.id
+          : undefined,
+      },
     });
     setSession(next);
     setReview(undefined);
@@ -417,6 +426,14 @@ export function AddSubscription({
                   </>
                 )}
               </>
+            ) : reconnectTarget ? (
+              <>
+                Sign in as{" "}
+                <strong>
+                  {reconnectTarget.email ?? accountLabel(reconnectTarget)}
+                </strong>
+                . This screen will update when you finish.
+              </>
             ) : (
               <>
                 Sign in to the account you want to add to{" "}
@@ -533,8 +550,9 @@ export function AddSubscription({
             <div className="reconnect-intro">
               <AccountSummary account={reconnectTarget} />
               <p className="field-note">
-                Sign in with the same account and organization. Your other seats
-                will stay connected.
+                {hasOrganizations(reconnectTarget.provider)
+                  ? "Sign in with the same account and organization. Your other seats will stay connected."
+                  : "Sign in with the same account. A different account or plan is added as a separate subscription."}
               </p>
             </div>
           ) : (
@@ -548,7 +566,7 @@ export function AddSubscription({
               />
             </label>
           )}
-          {!organizationsOnly && (
+          {!signInOnly && (
             <div
               className="segmented"
               role="group"
@@ -579,10 +597,11 @@ export function AddSubscription({
           {tab === "oauth" && (
             <div className="provider-options">
               {oauthProviders
-                .filter(
-                  (provider) =>
-                    provider.visible &&
-                    (!organizationsOnly || provider.organizations),
+                .filter((provider) =>
+                  reconnectTarget
+                    ? provider.id === reconnectTarget.provider
+                    : provider.visible &&
+                      (!organizationsOnly || provider.organizations),
                 )
                 .map((provider) => (
                   <button
