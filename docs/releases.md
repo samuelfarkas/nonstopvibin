@@ -229,6 +229,11 @@ The [8.1.35 upgrade](https://github.com/router-for-me/CLIProxyAPI/compare/v8.1.2
 keeps the existing management routes and the default HTTP 429 response when all
 credentials are cooling down. The new plugin routes remain disabled. No `minApp`
 change is needed.
+The [8.1.38 upgrade](https://github.com/router-for-me/CLIProxyAPI/compare/v8.1.35...v8.1.38)
+adds the core's handling of Claude Opus 5.6 and Sonnet 5.6. It keeps the
+`/v0/management` routes, cooldowns and sign-in ports the app relies on, and only
+adds optional configuration keys and usage record fields. The core now presents
+Claude Code 2.1.354, which the app's reset calls match. No `minApp` change is needed.
 App startup upgrades existing owned Pi connections; reload Pi to remove older
 tool-change fallbacks. Core installation replaces the binary for the next process
 start; restart NonstopVibin to replace any running profile cores.

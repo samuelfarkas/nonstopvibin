@@ -1,5 +1,5 @@
 //! Behaviour of the pinned core (`core-release.json`) that the app must match. Read from
-//! `CLIProxyAPI` 8.1.13: re-read each fact here when the pin moves to another release.
+//! `CLIProxyAPI` 8.1.38: re-read each fact here when the pin moves to another release.
 
 use std::time::Duration;
 
@@ -20,7 +20,7 @@ pub fn cooldown(status: u16) -> Option<Duration> {
 /// redeems Claude's limit resets only for Claude Code (`ineligible_reason: "surface"`
 /// otherwise) of a recent enough version (`"cli_version"`), so the app's reset calls present
 /// the same one.
-pub const CLAUDE_CODE_USER_AGENT: &str = "claude-cli/2.1.321 (external, cli)";
+pub const CLAUDE_CODE_USER_AGENT: &str = "claude-cli/2.1.354 (external, cli)";
 
 /// The loopback ports the core's browser sign-in links redirect to: Codex, Claude.
 pub const SIGN_IN_PORTS: [u16; 2] = [1455, 54545];
