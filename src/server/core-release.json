@@ -1,15 +1,15 @@
 {
-  "version": "8.1.35",
+  "version": "8.1.40",
   "checksums": {
-    "darwin_arm64": "0e5ecd8c327bdc2a29509b960d204d82ac0833ddef24e3e09dec38dcb0ad9671",
-    "darwin_x64": "199054591ebba64c36c910b19a25f22cb6cec65acd9fece32b135c345f95dd69",
-    "linux_arm64": "060890f2d3019e700d6ca5cfa3d01eb1f48f1f918614f1c71263b47619651f90",
-    "linux_x64": "9dfbfa57a837fbb444a4ade0ac8a654329456fd04bd3c93800aa67b480f9dbaf"
+    "darwin_arm64": "3a1331d5d78dc5388e4ca10a847157d4c3f18e721f139476c69cc685ce5f329e",
+    "darwin_x64": "3eb6924fd7e4d435b0dd5d1658ee757d22d77045ea0ed28c3dabb61f883d1a56",
+    "linux_arm64": "024383924a96de212417c578734c7b293a310a34a586b6360958e31139d3d088",
+    "linux_x64": "12f37b25f34401284bb98c6848a96abd817fe54c2df86f698b80ba0e4e485d62"
   },
   "binaries": {
-    "darwin_arm64": "96f8a70d93ebcd09592d7e881d4d4d5840bd2963cb8c9d9a864406f1035efa9e",
-    "darwin_x64": "745e301d53c7bec67b76798dad0a2e5d2e4d04c59e1fe9d2bac85fa59b2beda8",
-    "linux_arm64": "a1d8ff1eebdfe1abaf42f981b79a7d009ecccdd904f15ef5ac7cc4aafcd3ea40",
-    "linux_x64": "44d1ef5bc6e787d507fee62118f320ef6d8911db0b0b5b1c42a0f4d84c4a5cd2"
+    "darwin_arm64": "04f688fe347d2869cfbee3599ef0bfa136bcb516c24a72787a78ff523d09ea54",
+    "darwin_x64": "886d6110a6360cae3348ad1d6980cc2ed294e1cb1fd8560a84cf1ccbfee995fb",
+    "linux_arm64": "20f7a4db82a1b2515c4e3387f1c1eea5bae9a9e2a671c61453bde23553546f2b",
+    "linux_x64": "d0a29b1f0d11833b98b368a20cba7a3c540c7f6c6741e15e368e862d452c8572"
   }
 }
