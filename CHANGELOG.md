@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the bundled CLIProxyAPI core to 8.1.38. It handles Claude Opus 5.6 and
+  Sonnet 5.6 as it does 5.5, so a long session whose earlier messages change no
+  longer risks a rejected request. Installed apps can update it from
+  **Settings → Proxy core** without a new app release.
+- Claude reset calls present Claude Code 2.1.354, as the core now does.
+
 ## [0.3.3] - 2026-12-26
 
 ### Added

@@ -71,7 +71,7 @@ with the grant and a request ID, sent through CLIProxyAPI’s authenticated mana
 client gets `ineligible_reason: "surface"` and no grants, and an old Claude Code gets
 `"cli_version"`. Like CLIProxyAPI’s own Management Center, the app therefore sends
 these calls with the Claude Code User-Agent its proxy core already presents for every
-Claude request, `claude-cli/2.1.321 (external, cli)` (`crates/core/src/upstream.rs`;
+Claude request, `claude-cli/2.1.354 (external, cli)` (`crates/core/src/upstream.rs`;
 re-read it when the core pin moves). Anthropic’s
 [terms](https://code.claude.com/docs/en/legal-and-compliance) reserve subscription
 sign-in for Claude Code and Anthropic’s own apps and allow enforcement without
