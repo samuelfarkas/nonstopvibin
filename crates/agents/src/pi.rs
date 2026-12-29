@@ -3,12 +3,14 @@
 
 use std::path::Path;
 
-use nsv_domain::endpoint::{CATALOG_QUERY, profile_base, profile_endpoint};
+use nsv_domain::endpoint::{profile_base, profile_endpoint};
 use nsv_domain::js;
+use nsv_domain::registry::{Agent, ClaudeRoute};
 use nsv_domain::wire::Profile;
 
 use crate::connection::{
-    ConfigDirectory, Definition, native_provider, owned_file, same_text, shell_quote, text,
+    ConfigDirectory, Definition, catalog_query, native_provider, owned_file, same_text,
+    shell_quote, text,
 };
 use crate::credential::client_key_source;
 use crate::pi_controls::{PI_PROFILE_CONTROLS, unprintable};
@@ -42,6 +44,7 @@ pub(crate) const DEFINITION: Definition = Definition {
             context.helper,
             context.port,
             context.pi_preferences,
+            context.input.claude_route,
         )
     },
     merge: owned_file,
@@ -58,7 +61,13 @@ pub(crate) const DEFINITION: Definition = Definition {
 };
 
 /// The extension states its own imports; the controls state theirs.
-fn extension(profile: &Profile, helper: &Path, port: u16, preferences: &Path) -> String {
+fn extension(
+    profile: &Profile,
+    helper: &Path,
+    port: u16,
+    preferences: &Path,
+    route: Option<ClaudeRoute>,
+) -> String {
     let provider = native_provider(profile);
     let endpoint = profile_endpoint(port, profile.slug.as_str());
     let printable = |text: &str| format!("{}.replace({UNPRINTABLE}, \" \")", js::quote(text));
@@ -126,7 +135,10 @@ export default async function (pi) {{
         home = home.join(", "),
         helper = js::quote(&text(helper)),
         key = client_key_source(),
-        models = js::quote(&format!("{endpoint}/models?{CATALOG_QUERY}=pi")),
+        models = js::quote(&format!(
+            "{endpoint}/models?{}",
+            catalog_query(Agent::Pi, route)
+        )),
         base = js::quote(&profile_base(port, profile.slug.as_str())),
         endpoint = js::quote(&endpoint),
         provider = js::quote(&provider),

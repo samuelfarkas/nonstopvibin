@@ -12,7 +12,7 @@ use ts_rs::{Config, TS};
 use crate::endpoint::{Origin, loopback_origin, session_link};
 use crate::id::ProfileId;
 use crate::registry::{
-    Agent, OAuthProvider, Protocol, Provider, ResetResultCode, RetentionDays, Strategy,
+    Agent, ClaudeRoute, OAuthProvider, Protocol, Provider, ResetResultCode, RetentionDays, Strategy,
 };
 use crate::secret::SessionToken;
 use crate::wire::*;
@@ -51,6 +51,7 @@ fn export(out: &Path) {
         Ok,
         ClientKeyResponse,
         UsageHub,
+        ClaudeAgentStatus,
         ApiError,
         CreateProfileBody,
         RetentionBody,
@@ -66,6 +67,7 @@ fn export(out: &Path) {
         Protocol,
         Agent,
         Strategy,
+        ClaudeRoute,
         ResetResultCode,
     );
     std::fs::write(out.join("RouteKey.ts"), route_keys()).unwrap();

@@ -14,7 +14,7 @@ use nsv_agents::{
     manifest_name, validate_setup,
 };
 use nsv_domain::error::AppError;
-use nsv_domain::registry::Agent;
+use nsv_domain::registry::{Agent, ClaudeRoute};
 use nsv_domain::secret::ClientKey;
 use nsv_domain::wire::{AgentSetupInput, CatalogModel, Model, Profile};
 use nsv_files::DataDir;
@@ -387,6 +387,7 @@ async fn credential_socket(cases: &[&Value]) -> Vec<String> {
                 agent: Agent::Codex,
                 project_directory: None,
                 other_providers: None,
+                claude_route: None,
             },
             vec!["gpt-5".to_owned()],
         )
@@ -473,22 +474,28 @@ async fn catalog(
     let agent = Agent::from_id(input["agent"].as_str().unwrap()).unwrap();
     let models: Vec<Model> = serde_json::from_value(input["models"].clone()).unwrap();
     let other = input["otherProviders"].as_bool().unwrap_or(false);
-    let offered = curated(agent, models, other, |models| async move {
-        Ok(models
-            .into_iter()
-            .map(|model| {
-                priced
-                    .iter()
-                    .find(|known| known.id == model.id)
-                    .cloned()
-                    .unwrap_or(CatalogModel {
-                        id: model.id,
-                        owned_by: model.owned_by,
-                        metadata: None,
-                    })
-            })
-            .collect())
-    })
+    let offered = curated(
+        agent,
+        models,
+        other,
+        ClaudeRoute::default_for(agent),
+        |models| async move {
+            Ok(models
+                .into_iter()
+                .map(|model| {
+                    priced
+                        .iter()
+                        .find(|known| known.id == model.id)
+                        .cloned()
+                        .unwrap_or(CatalogModel {
+                            id: model.id,
+                            owned_by: model.owned_by,
+                            metadata: None,
+                        })
+                })
+                .collect())
+        },
+    )
     .await?;
     Ok(json!(offered))
 }
@@ -520,6 +527,7 @@ async fn pi_controls(source: &str) -> bool {
         agent: Agent::Pi,
         project_directory: None,
         other_providers: None,
+        claude_route: None,
     };
     let installed = setup
         .install(&work(), input, vec!["m".to_owned()])

@@ -4,11 +4,14 @@
 
 use std::path::Path;
 
-use nsv_domain::endpoint::{CATALOG_QUERY, profile_endpoint};
+use nsv_domain::endpoint::profile_endpoint;
 use nsv_domain::js;
+use nsv_domain::registry::{Agent, ClaudeRoute};
 use nsv_domain::wire::Profile;
 
-use crate::connection::{ConfigDirectory, Definition, native_provider, owned_file, same_text};
+use crate::connection::{
+    ConfigDirectory, Definition, catalog_query, native_provider, owned_file, same_text,
+};
 use crate::credential::credential_client;
 
 pub(crate) const DEFINITION: Definition = Definition {
@@ -27,7 +30,14 @@ pub(crate) const DEFINITION: Definition = Definition {
         ]
     },
     helper: false,
-    configure: |context| plugin(context.profile, context.socket, context.port),
+    configure: |context| {
+        plugin(
+            context.profile,
+            context.socket,
+            context.port,
+            context.input.claude_route,
+        )
+    },
     merge: owned_file,
     unchanged: same_text,
     retain: None,
@@ -41,7 +51,7 @@ pub(crate) const DEFINITION: Definition = Definition {
     },
 };
 
-fn plugin(profile: &Profile, socket: &Path, port: u16) -> String {
+fn plugin(profile: &Profile, socket: &Path, port: u16, route: Option<ClaudeRoute>) -> String {
     let failure = format!(
         "new Error(\"Open nonstopvibin and start {}. If its port changed, reconnect OpenCode in the app.\")",
         profile.slug
@@ -95,7 +105,10 @@ export default async function () {{
         provider = js::quote(&native_provider(profile)),
         base = js::quote(&profile_endpoint(port, profile.slug.as_str())),
         credential = credential_client(profile, socket, port, &failure),
-        models = js::quote(&format!("/models?{CATALOG_QUERY}=opencode")),
+        models = js::quote(&format!(
+            "/models?{}",
+            catalog_query(Agent::Opencode, route)
+        )),
         name = js::quote(&format!("nonstopvibin · {}", profile.name)),
     )
 }

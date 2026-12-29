@@ -1,3 +1,5 @@
+import type { ClaudeRoute } from "./generated/domain/ClaudeRoute.ts";
+
 interface AgentEntry {
   title: string;
   /** Offered in the app; the server keeps supporting the others for existing connections. */
@@ -15,6 +17,12 @@ interface AgentEntry {
    * its configuration at connection, so a changed selection must be saved.
    */
   catalog?: "header" | "query";
+  /**
+   * Where its Claude models go when a profile has both a Claude Agent subscription and a
+   * Claude sign-in, unless its connection chose: Claude Agent runs the user's own Claude Code;
+   * the proxy sends them with the sign-in, as Claude Code itself for Claude Code.
+   */
+  claudeRoute: ClaudeRoute;
 }
 // One entry per coding agent nonstopvibin connects. Key order is the app's tab order.
 const entries = {
@@ -23,6 +31,7 @@ const entries = {
     offered: true,
     project: true,
     native: "Claude",
+    claudeRoute: "proxy",
   },
   codex: {
     title: "Codex",
@@ -31,13 +40,21 @@ const entries = {
     native: "OpenAI",
     // Only without other providers: its TOML then tags its requests with the header.
     catalog: "header",
+    claudeRoute: "agent",
   },
-  pi: { title: "pi", offered: true, project: false, catalog: "query" },
+  pi: {
+    title: "pi",
+    offered: true,
+    project: false,
+    catalog: "query",
+    claudeRoute: "agent",
+  },
   opencode: {
     title: "OpenCode",
     offered: false,
     project: false,
     catalog: "query",
+    claudeRoute: "agent",
   },
 } satisfies Record<string, AgentEntry>;
 export type AgentEntries = typeof entries;

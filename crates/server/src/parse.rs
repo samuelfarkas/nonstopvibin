@@ -8,11 +8,12 @@
 use std::fmt::Display;
 
 use nsv_agents::{Issue, PROJECT_LENGTH, project_issues, selection_issues, setup_issues};
+use nsv_domain::endpoint::CLAUDE_AGENT_PREFIX;
 use nsv_domain::error::AppError;
 use nsv_domain::id::{AccountId, ProfileId};
 use nsv_domain::js;
 use nsv_domain::registry::{
-    Agent, OAuthProvider, Protocol, Provider, RetentionDays, Strategy, registry,
+    Agent, ClaudeRoute, OAuthProvider, Protocol, Provider, RetentionDays, Strategy, registry,
 };
 use nsv_domain::secret::ApiKey;
 use nsv_domain::wire::{
@@ -339,16 +340,26 @@ pub(crate) fn agent_setup(value: &Value) -> Result<AgentSetupInput, Invalid> {
         let other = optional(map, "otherProviders", |value| {
             boolean(&mut issues, Some(value), "otherProviders")
         });
+        let route = optional(map, "claudeRoute", |value| {
+            option(
+                &mut issues,
+                Some(value),
+                "claudeRoute",
+                ClaudeRoute::ALL,
+                ClaudeRoute::as_str,
+            )
+        });
         strict(
             &mut issues,
             map,
             "",
-            &["agent", "projectDirectory", "otherProviders"],
+            &["agent", "projectDirectory", "otherProviders", "claudeRoute"],
         );
         let input = AgentSetupInput {
             agent: agent?,
             project_directory: project?,
             other_providers: other?,
+            claude_route: route?,
         };
         if !issues.aborted {
             for issue in setup_issues(&input) {
@@ -613,6 +624,12 @@ pub(crate) fn api_account(value: &Value) -> Result<ApiAccountInput, Invalid> {
                 .bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
             pattern(&mut issues, "prefix", valid, "/^[a-z0-9-]*$/");
+            if text == CLAUDE_AGENT_PREFIX {
+                issues.check(
+                    "prefix",
+                    "Choose another prefix: Claude Agent's models use this one.",
+                );
+            }
             length(
                 &mut issues,
                 text,
@@ -877,6 +894,31 @@ mod tests {
                 "prefix": "A", "models": [{ "id": "", "protocol": "x" }],
             }))),
             "provider: Invalid option: expected one of \"opencode-go\"|\"openai\"|\"anthropic\"|\"gemini\"|\"custom\"; baseUrl: Invalid URL; prefix: Invalid string: must match pattern /^[a-z0-9-]*$/; models.0.id: Too small: expected string to have >=1 characters; models.0.protocol: Invalid option: expected one of \"openai\"|\"anthropic\"|\"responses\""
+        );
+        // `agent/<model>` is Claude Agent's.
+        assert_eq!(
+            message(api_account(&json!({
+                "name": "x", "provider": "custom", "baseUrl": "http://127.0.0.1:9/v1",
+                "apiKey": "k", "protocol": "anthropic", "prefix": "agent",
+                "models": [{ "id": "claude-opus-5-5", "protocol": "anthropic" }],
+            }))),
+            "prefix: Choose another prefix: Claude Agent's models use this one."
+        );
+    }
+
+    #[test]
+    fn an_agent_connection_takes_a_known_claude_route() {
+        let input = agent_setup(&json!({ "agent": "pi", "claudeRoute": "proxy" })).unwrap();
+        assert_eq!(input.claude_route, Some(ClaudeRoute::Proxy));
+        assert_eq!(
+            agent_setup(&json!({ "agent": "pi" })).unwrap().route(),
+            ClaudeRoute::Agent
+        );
+        assert_eq!(
+            message(agent_setup(
+                &json!({ "agent": "pi", "claudeRoute": "cloak" })
+            )),
+            "claudeRoute: Invalid option: expected one of \"agent\"|\"proxy\""
         );
     }
 }

@@ -65,10 +65,12 @@ const registry = {
     ]),
   ),
   agents: Object.fromEntries(
-    Object.entries(agents).map(([id, { title, project, native, catalog }]) => [
-      id,
-      { title, project, native, catalog },
-    ]),
+    Object.entries(agents).map(
+      ([id, { title, project, native, catalog, claudeRoute }]) => [
+        id,
+        { title, project, native, catalog, claudeRoute },
+      ],
+    ),
   ),
   limits: {
     nameLength,

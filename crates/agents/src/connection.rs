@@ -4,7 +4,8 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
-use nsv_domain::registry::Agent;
+use nsv_domain::endpoint::{CATALOG_QUERY, CATALOG_ROUTE};
+use nsv_domain::registry::{Agent, ClaudeRoute};
 use nsv_domain::wire::{AgentSetupInput, Profile};
 
 use crate::error::{AgentError, conflict};
@@ -21,6 +22,16 @@ pub(crate) use provider_prefix;
 
 /// Starts every provider name a connected agent lists; pi's controls recognise ours by it.
 pub(crate) const PROVIDER_PREFIX: &str = provider_prefix!();
+
+/// The query of `agent`'s curated-catalog request, naming the connection's Claude route when it
+/// chose one; without it the gateway uses the agent's default.
+pub(crate) fn catalog_query(agent: Agent, route: Option<ClaudeRoute>) -> String {
+    let query = format!("{CATALOG_QUERY}={}", agent.as_str());
+    match route {
+        Some(route) => format!("{query}&{CATALOG_ROUTE}={}", route.as_str()),
+        None => query,
+    }
+}
 
 /// The provider a connected agent lists for a profile.
 #[must_use]
@@ -40,6 +51,8 @@ pub(crate) fn text(path: &Path) -> Cow<'_, str> {
 pub(crate) struct Context<'a> {
     pub profile: &'a Profile,
     pub input: &'a AgentSetupInput,
+    /// The model IDs the connection offers.
+    pub models: &'a [String],
     pub port: u16,
     pub helper: &'a Path,
     /// The credential socket, for `OpenCode`'s plugin, which asks it directly.
@@ -136,4 +149,18 @@ pub(crate) fn owned_file(
         return Err(conflict());
     }
     Ok(next.map(str::to_owned))
+}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::*;
+
+    #[test]
+    fn a_catalog_request_names_the_route_only_when_the_connection_chose_one() {
+        assert_eq!(catalog_query(Agent::Pi, None), "nonstopvibin=pi");
+        assert_eq!(
+            catalog_query(Agent::Pi, Some(ClaudeRoute::Proxy)),
+            "nonstopvibin=pi&claude=proxy"
+        );
+    }
 }

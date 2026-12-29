@@ -5,7 +5,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use nsv_domain::endpoint::profile_base;
+use nsv_domain::endpoint::{CLAUDE_AGENT_PREFIX, profile_base};
 use nsv_domain::js;
 use nsv_domain::wire::Profile;
 use nsv_files::resolve;
@@ -24,7 +24,14 @@ pub(crate) const DEFINITION: Definition = Definition {
     project_root: Some(claude_project),
     file: |_, _| vec![".claude".to_owned(), "settings.local.json".to_owned()],
     helper: true,
-    configure: |context| settings(context.profile, context.helper, context.port),
+    configure: |context| {
+        settings(
+            context.profile,
+            context.helper,
+            context.port,
+            context.models,
+        )
+    },
     merge,
     // The file is shared with the user, so key order and formatting are theirs.
     unchanged: |current, expected| {
@@ -41,7 +48,7 @@ pub(crate) const DEFINITION: Definition = Definition {
     },
 };
 
-fn settings(profile: &Profile, helper: &Path, port: u16) -> String {
+fn settings(profile: &Profile, helper: &Path, port: u16, models: &[String]) -> String {
     let env = [
         ("CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY", "1".to_owned()),
         ("CLAUDE_CODE_USE_BEDROCK", "0".to_owned()),
@@ -60,10 +67,11 @@ fn settings(profile: &Profile, helper: &Path, port: u16) -> String {
         ("CLAUDE_CODE_OAUTH_TOKEN", String::new()),
         ("CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR", String::new()),
     ];
-    let env: Map<String, Value> = env
+    let mut env: Map<String, Value> = env
         .into_iter()
         .map(|(key, value)| (key.to_owned(), value.into()))
         .collect();
+    env.extend(agent_defaults(models));
     Value::Object(json::object([
         ("apiKeyHelper", shell_quote(&text(helper)).into()),
         ("env", Value::Object(env)),
@@ -186,6 +194,28 @@ fn launch_settings(manifest: &Manifest) -> Result<Option<String>, AgentError> {
     Ok(Some(format!("{}\n", js::pretty(&Value::Object(settings)))))
 }
 
+/// Claude Code's own default and background models for each family it is offered through
+/// Claude Agent: its built-in plain ids would reach another Claude subscription, or nothing.
+fn agent_defaults(models: &[String]) -> Map<String, Value> {
+    [
+        ("haiku", "ANTHROPIC_DEFAULT_HAIKU_MODEL"),
+        ("sonnet", "ANTHROPIC_DEFAULT_SONNET_MODEL"),
+        ("opus", "ANTHROPIC_DEFAULT_OPUS_MODEL"),
+        ("fable", "ANTHROPIC_DEFAULT_FABLE_MODEL"),
+    ]
+    .into_iter()
+    .filter_map(|(family, variable)| {
+        let model = models.iter().find(|model| {
+            model
+                .strip_prefix(CLAUDE_AGENT_PREFIX)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .is_some_and(|plain| plain.contains(family))
+        })?;
+        Some((variable.to_owned(), model.clone().into()))
+    })
+    .collect()
+}
+
 /// The project a connection belongs to: the canonical directory, which must be owned without
 /// shared write access and be its repository's root. Claude worktrees inherit the main
 /// checkout's local settings, so the main checkout is chosen explicitly rather than promising
@@ -247,4 +277,29 @@ fn git_marker(directory: &Path) -> Result<(), AgentError> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn claude_code_on_claude_agent_defaults_each_family_to_its_agent_id() {
+        let models = [
+            "claude-sonnet-5-5",
+            "agent/claude-opus-5-5",
+            "agent/claude-haiku-5-5",
+            "agent/claude-haiku-5-0",
+        ]
+        .map(str::to_owned);
+        assert_eq!(
+            Value::Object(agent_defaults(&models)),
+            serde_json::json!({
+                "ANTHROPIC_DEFAULT_HAIKU_MODEL": "agent/claude-haiku-5-5",
+                "ANTHROPIC_DEFAULT_OPUS_MODEL": "agent/claude-opus-5-5",
+            })
+        );
+        let plain = ["claude-opus-5-5".to_owned()];
+        assert!(agent_defaults(&plain).is_empty());
+    }
 }

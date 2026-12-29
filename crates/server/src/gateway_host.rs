@@ -10,7 +10,7 @@ use nsv_accounts::cores::Cores;
 use nsv_agents::{CatalogAnswer, curated, gateway_catalog};
 use nsv_domain::error::AppError;
 use nsv_domain::id::ProfileId;
-use nsv_domain::registry::Agent;
+use nsv_domain::registry::{Agent, ClaudeRoute};
 use nsv_domain::secret::KeyDigest;
 use nsv_domain::sync::locked;
 use nsv_gateway::{Activity, Catalog, Host, ProfileAuth, Refusal};
@@ -71,9 +71,15 @@ impl GatewayHost {
         }
     }
 
-    async fn curated(&self, profile: &ProfileId, agent: Agent) -> Result<Catalog, AppError> {
+    async fn curated(
+        &self,
+        profile: &ProfileId,
+        agent: Agent,
+        route: ClaudeRoute,
+        others: bool,
+    ) -> Result<Catalog, AppError> {
         let models = self.cores.models(profile).await?;
-        let offered = curated(agent, models, false, |models| async move {
+        let offered = curated(agent, models, others, route, |models| async move {
             Ok(self.models.of(profile, &models).await?)
         })
         .await?;
@@ -111,8 +117,14 @@ impl Host for GatewayHost {
         Ok(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
     }
 
-    async fn catalog(&self, profile: &ProfileId, agent: Agent) -> Result<Catalog, Refusal> {
-        self.curated(profile, agent)
+    async fn catalog(
+        &self,
+        profile: &ProfileId,
+        agent: Agent,
+        route: ClaudeRoute,
+        others: bool,
+    ) -> Result<Catalog, Refusal> {
+        self.curated(profile, agent, route, others)
             .await
             .map_err(|error| failure::refusal(error, &self.shared.errors))
     }
